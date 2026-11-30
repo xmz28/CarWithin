@@ -37,23 +37,26 @@ enum AccessoryIdentityStore {
         let chainURL = directory.appendingPathComponent("certificate.p7b")
         let leafURL = directory.appendingPathComponent("leaf.cer")
         let keyURL = directory.appendingPathComponent("private.x963")
+
         defer { try? FileManager.default.removeItem(at: keyURL) }
+        let identity = try importIdentity(certificateChainURL: chainURL, leafCertificateURL: leafURL, privateKeyURL: keyURL)
+        try? FileManager.default.removeItem(at: chainURL)
+        try? FileManager.default.removeItem(at: leafURL)
+        try? FileManager.default.removeItem(at: directory)
+        return identity
+    }
 
-        let chain = try readBounded(chainURL)
-        let leaf = try readBounded(leafURL)
-        var keyData = try readBounded(keyURL)
+    static func importIdentity(certificateChainURL: URL, leafCertificateURL: URL, privateKeyURL: URL) throws -> AccessoryIdentity {
+        let chain = try readBounded(certificateChainURL)
+        let leaf = try readBounded(leafCertificateURL)
+        var keyData = try readBounded(privateKeyURL)
         defer { keyData.resetBytes(in: 0..<keyData.count) }
-
         _ = try AccessoryIdentity(certificateChain: chain, leafCertificate: leaf, privateKeyX963: keyData)
         do {
             try replacePrivateKey(keyData)
             try replaceData(chain, account: chainAccount)
             try replaceData(leaf, account: leafAccount)
-            let identity = try load()
-            try? FileManager.default.removeItem(at: chainURL)
-            try? FileManager.default.removeItem(at: leafURL)
-            try? FileManager.default.removeItem(at: directory)
-            return identity
+            return try load()
         } catch {
             deleteStoredIdentity()
             throw error

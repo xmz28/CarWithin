@@ -22471,6 +22471,1111 @@
           }
         }
       }
+    },
+    "已保存的 Wi-Fi" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved Wi-Fi"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存的 Wi-Fi"
+          }
+        }
+      }
+    },
+    "轻点选用并填入上方字段；左滑删除已保存网络。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap a network to fill the fields above; swipe left to delete a saved network."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点选用并填入上方字段；左滑删除已保存网络。"
+          }
+        }
+      }
+    },
+    "还没有保存的 Wi-Fi。点「添加 Wi-Fi」录入当前网络，之后切换网络可直接选用。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No saved Wi-Fi yet. Tap Add Wi-Fi to enter the current network; you can then select it when switching networks."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "还没有保存的 Wi-Fi。点「添加 Wi-Fi」录入当前网络，之后切换网络可直接选用。"
+          }
+        }
+      }
+    },
+    "CarPlay 运行中不能切换网络。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "You cannot switch networks while CarPlay is running."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CarPlay 运行中不能切换网络。"
+          }
+        }
+      }
+    },
+    "当前 Wi-Fi：{1}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current Wi-Fi: {1}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前 Wi-Fi：{1}"
+          }
+        }
+      }
+    },
+    "请在「Wi-Fi 与网络」中添加或选择网络。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Add or select a network in Wi-Fi & Network."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请在「Wi-Fi 与网络」中添加或选择网络。"
+          }
+        }
+      }
+    },
+    "已保存 Wi-Fi“{1}”" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi “{1}” saved"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保存 Wi-Fi“{1}”"
+          }
+        }
+      }
+    },
+    "保存 Wi-Fi 失败：{1}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not save Wi-Fi: {1}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "保存 Wi-Fi 失败：{1}"
+          }
+        }
+      }
+    },
+    "已删除 Wi-Fi“{1}”" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wi-Fi “{1}” deleted"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已删除 Wi-Fi“{1}”"
+          }
+        }
+      }
+    },
+    "无法删除 Wi-Fi：{1}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Could not delete Wi-Fi: {1}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "无法删除 Wi-Fi：{1}"
+          }
+        }
+      }
+    },
+    "回到 CarWithin，在「Wi-Fi 与网络」选择刚连的网络；第一次用点「添加 Wi-Fi」录入。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Return to CarWithin and select the network you just joined in Wi-Fi & Network; for the first time, tap Add Wi-Fi to enter it."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "回到 CarWithin，在「Wi-Fi 与网络」选择刚连的网络；第一次用点「添加 Wi-Fi」录入。"
+          }
+        }
+      }
+    },
+    "调试与日志保留" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Debugging & Log Retention"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调试与日志保留"
+          }
+        }
+      }
+    },
+    "调试模式（同步写盘）" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Debug Mode (Sync Writes)"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调试模式（同步写盘）"
+          }
+        }
+      }
+    },
+    "已保留会话" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved Sessions"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保留会话"
+          }
+        }
+      }
+    },
+    "最近崩溃日志" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Latest Crash Log"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "最近崩溃日志"
+          }
+        }
+      }
+    },
+    "{1} 个" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{1} saved"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "{1} 个"
+          }
+        }
+      }
+    },
+    "调试日志保留已{1}" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Debug log retention: {1}"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "调试日志保留已{1}"
+          }
+        }
+      }
+    },
+    "清理已保留的会话日志" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Clear Saved Session Logs"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "清理已保留的会话日志"
+          }
+        }
+      }
+    },
+    "已保留的会话日志已删除，当前会话日志保留。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Saved session logs were deleted; the current session log is kept."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已保留的会话日志已删除，当前会话日志保留。"
+          }
+        }
+      }
+    },
+    "复制当前日志" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Copy Current Log"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "复制当前日志"
+          }
+        }
+      }
+    },
+    "已清理" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Cleared"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已清理"
+          }
+        }
+      }
+    },
+    "开启调试模式后，每条日志同步写入存储，崩溃前的内容不容易丢；每次启动会单独保留一份会话日志，未正常结束的会话标记为 crashed。关闭时仍保留最近几次会话，但写入是异步的。导出诊断日志会包含所有已保留会话。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "With debug mode on, every line is written and synchronized immediately, so the last lines are less likely to be lost in a crash. Each launch keeps a separate session log; sessions without a clean end are marked crashed. With it off, recent sessions are still kept but writes are asynchronous. Exporting diagnostics includes all retained sessions."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "开启调试模式后，每条日志同步写入存储，崩溃前的内容不容易丢；每次启动会单独保留一份会话日志，未正常结束的会话标记为 crashed。关闭时仍保留最近几次会话，但写入是异步的。导出诊断日志会包含所有已保留会话。"
+          }
+        }
+      }
+    },
+    "返回自动保存。输出模式会绑定到当前 Wi-Fi，同名网络会更新原预设，兼容信道通常保持 36。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Going back saves automatically. The output mode is bound to the current Wi-Fi; an existing network with the same name is updated. Keep the compatibility channel at 36 unless needed."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回自动保存。输出模式会绑定到当前 Wi-Fi，同名网络会更新原预设，兼容信道通常保持 36。"
+          }
+        }
+      }
+    },
+    "轻点选用并填入上方字段；输出模式会随网络一起切换，左滑删除已保存网络。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Tap a network to fill the fields above; its output mode switches with it. Swipe left to delete a saved network."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "轻点选用并填入上方字段；输出模式会随网络一起切换，左滑删除已保存网络。"
+          }
+        }
+      }
+    },
+    "输出模式" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Output Mode"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输出模式"
+          }
+        }
+      }
+    },
+    "通用" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "General"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "通用"
+          }
+        }
+      }
+    },
+    "停止当前会话后才能切换输出模式。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Stop the current session before changing the output mode."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "停止当前会话后才能切换输出模式。"
+          }
+        }
+      }
+    },
+    "输出模式会随当前 Wi-Fi 保存；切换已保存网络时会一并切换。后续适配的车型会继续加入此页。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The output mode is saved with the current Wi-Fi and switches with saved networks. More vehicle profiles will be added to this page."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "输出模式会随当前 Wi-Fi 保存；切换已保存网络时会一并切换。后续适配的车型会继续加入此页。"
+          }
+        }
+      }
+    },
+    "车机连同一个 Wi-Fi。在「输出模式」选浏览器，启动 CarPlay，再用车机打开首页显示的 HTTP 地址。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connect the vehicle display to the same Wi-Fi, choose Browser under Output Mode, start CarPlay, then open the HTTP address shown in the app on the vehicle display."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "车机连同一个 Wi-Fi。在「输出模式」选浏览器，启动 CarPlay，再用车机打开首页显示的 HTTP 地址。"
+          }
+        }
+      }
+    },
+    "接收 iPhone" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receive from iPhone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接收 iPhone"
+          }
+        }
+      }
+    },
+    "连接准备" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection setup"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接准备"
+          }
+        }
+      }
+    },
+    "配置 MFi 身份" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Set up MFi identity"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "配置 MFi 身份"
+          }
+        }
+      }
+    },
+    "局域网接收没有登录保护" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "LAN receiving has no sign-in protection"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "局域网接收没有登录保护"
+          }
+        }
+      }
+    },
+    "启用后，同一局域网中能访问该地址的设备无需登录即可查看 CarPlay 画面并发送触控操作。仅在可信 Wi-Fi 网络中使用；停止 CarPlay 会关闭接收。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "After this is enabled, any device on the same local network that can reach this address can view the CarPlay screen and send touch input without signing in. Use it only on a trusted Wi-Fi network. Stopping CarPlay turns receiving off."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "启用后，同一局域网中能访问该地址的设备无需登录即可查看 CarPlay 画面并发送触控操作。仅在可信 Wi-Fi 网络中使用；停止 CarPlay 会关闭接收。"
+          }
+        }
+      }
+    },
+    "暂不开启" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Not Now"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "暂不开启"
+          }
+        }
+      }
+    },
+    "继续开启" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Continue"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "继续开启"
+          }
+        }
+      }
+    },
+    "选择输出目标" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose an output"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择输出目标"
+          }
+        }
+      }
+    },
+    "1. 设备角色" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. Device role"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "1. 设备角色"
+          }
+        }
+      }
+    },
+    "当前角色" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Current role"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "当前角色"
+          }
+        }
+      }
+    },
+    "可在首页顶部切换接收或投送。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch between receiving and sending at the top of the Home screen."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可在首页顶部切换接收或投送。"
+          }
+        }
+      }
+    },
+    "2. 输出目标" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. Output destination"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. 输出目标"
+          }
+        }
+      }
+    },
+    "选择 CarPlay 画面要显示到哪里；车型和编码等高级选项可稍后调整。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose where the CarPlay screen should appear. Vehicle-specific and encoding options can be adjusted later."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择 CarPlay 画面要显示到哪里；车型和编码等高级选项可稍后调整。"
+          }
+        }
+      }
+    },
+    "3. 网络" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. Network"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "3. 网络"
+          }
+        }
+      }
+    },
+    "尚未保存网络" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "No saved network"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "尚未保存网络"
+          }
+        }
+      }
+    },
+    "网络名称显示的是已保存预设；请在 iOS 设置中确认设备已加入目标 Wi-Fi。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The network name is a saved preset. In iOS Settings, confirm the device has joined the intended Wi-Fi network."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "网络名称显示的是已保存预设；请在 iOS 设置中确认设备已加入目标 Wi-Fi。"
+          }
+        }
+      }
+    },
+    "4. 配件身份" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4. Accessory identity"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "4. 配件身份"
+          }
+        }
+      }
+    },
+    "导入 MFi 身份" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Import MFi identity"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "导入 MFi 身份"
+          }
+        }
+      }
+    },
+    "源码构建可能需要配置获授权使用的配件身份。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "A source build may require an accessory identity that you are authorized to use."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "源码构建可能需要配置获授权使用的配件身份。"
+          }
+        }
+      }
+    },
+    "连接凭据" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Connection credential"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "连接凭据"
+          }
+        }
+      }
+    },
+    "已就绪" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Ready"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "已就绪"
+          }
+        }
+      }
+    },
+    "准备完成后返回首页，点击启动。你可以随时回来修改连接目标或网络。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "When setup is complete, return Home and tap Start. You can come back any time to change the destination or network."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "准备完成后返回首页，点击启动。你可以随时回来修改连接目标或网络。"
+          }
+        }
+      }
+    },
+    "需要 MFi 身份" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "MFi identity required"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "需要 MFi 身份"
+          }
+        }
+      }
+    },
+    "公开源码不包含配件身份。若你已获授权使用自己的身份，请同时选择 certificate.p7b、leaf.cer 和 private.x963。导入后身份保存在此设备的 Keychain，私钥不会复制到 App Documents。请勿导入他人凭据或将私钥提交到公开仓库；构建说明见 SOURCE-BUILD.md。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The public source does not include an accessory identity. If you are authorized to use your own identity, select certificate.p7b, leaf.cer, and private.x963 together. The identity is stored in this device’s Keychain; the private key is not copied into App Documents. Do not import someone else’s credentials or commit a private key to a public repository. See SOURCE-BUILD.md for build instructions."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "公开源码不包含配件身份。若你已获授权使用自己的身份，请同时选择 certificate.p7b、leaf.cer 和 private.x963。导入后身份保存在此设备的 Keychain，私钥不会复制到 App Documents。请勿导入他人凭据或将私钥提交到公开仓库；构建说明见 SOURCE-BUILD.md。"
+          }
+        }
+      }
+    },
+    "选择身份文件" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choose identity files"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "选择身份文件"
+          }
+        }
+      }
+    },
+    "身份文件不完整" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identity files incomplete"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "身份文件不完整"
+          }
+        }
+      }
+    },
+    "请一次选择 certificate.p7b、leaf.cer 和 private.x963 三个文件。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Select all three files at once: certificate.p7b, leaf.cer, and private.x963."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "请一次选择 certificate.p7b、leaf.cer 和 private.x963 三个文件。"
+          }
+        }
+      }
+    },
+    "身份导入成功" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identity imported"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "身份导入成功"
+          }
+        }
+      }
+    },
+    "身份已验证并保存到此设备的 Keychain。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The identity was validated and saved to this device’s Keychain."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "身份已验证并保存到此设备的 Keychain。"
+          }
+        }
+      }
+    },
+    "身份导入失败" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Identity import failed"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "身份导入失败"
+          }
+        }
+      }
+    },
+    "2. 接收设备" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. Receiving device"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "2. 接收设备"
+          }
+        }
+      }
+    },
+    "返回首页选择 iPad" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Return Home to choose an iPad"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "返回首页选择 iPad"
+          }
+        }
+      }
+    },
+    "接收端会在首页自动搜索。返回首页后选择一台 iPad；两台设备需连接同一 Wi-Fi。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "The app searches for receivers automatically. Return Home and choose an iPad; both devices must be on the same Wi-Fi network."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接收端会在首页自动搜索。返回首页后选择一台 iPad；两台设备需连接同一 Wi-Fi。"
+          }
+        }
+      }
+    },
+    "接收 iPhone 的 CarPlay" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Receive CarPlay from an iPhone"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "接收 iPhone 的 CarPlay"
+          }
+        }
+      }
+    },
+    "可以在首页顶部切换使用方式。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Switch how you use CarWithin at the top of the Home screen."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "可以在首页顶部切换使用方式。"
+          }
+        }
+      }
+    },
+    "iPad 当前作为接收端。请从 iPhone 选择“投送到 iPad”，两台设备连接同一 Wi-Fi。" : {
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "This iPad is a receiver. On the iPhone, choose Send to iPad; both devices must be connected to the same Wi-Fi network."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "iPad 当前作为接收端。请从 iPhone 选择“投送到 iPad”，两台设备连接同一 Wi-Fi。"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

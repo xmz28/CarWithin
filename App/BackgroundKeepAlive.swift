@@ -25,6 +25,9 @@ final class BackgroundKeepAlive {
     private var watchdog: Timer?
     private var restarts = 0
     private(set) var isRunning = false
+    /// True only while the player is actually advancing. `isRunning` is a request flag and can
+    /// stay true after iOS or a route change stopped playback.
+    var isActuallyPlaying: Bool { player?.isPlaying == true }
     var onLog: ((String) -> Void)?
 
     private static let lock = NSLock()
@@ -84,6 +87,17 @@ final class BackgroundKeepAlive {
         onLog?(CWL("后台保持已关闭"))
     }
 
+    /// Re-checks playback before the app transitions to the background. `start()` alone is not
+    /// enough: it returns early once `isRunning` is true, even if the player has been stopped by a
+    /// route change or another audio session transition.
+    @discardableResult
+    func ensurePlaying() -> Bool {
+        guard isRunning else { return start() }
+        if player?.isPlaying == true { return true }
+        revive(reason: CWL("进入后台前复核静音播放"))
+        return player?.isPlaying == true
+    }
+
     private func revive(reason: String) {
         guard isRunning else { return }
         restarts += 1
@@ -111,7 +125,9 @@ final class BackgroundKeepAlive {
             try session.setActive(true)
             let player = try player ?? AVAudioPlayer(data: Self.silentWAV)
             player.numberOfLoops = -1
-            player.volume = 0
+            // Do not use 0: iOS treats a zero-volume, all-zero stream as inactive playback and
+            // reclaims the audio background permission. Keep the level inaudible but non-zero.
+            player.volume = 0.005
             self.player = player
             guard player.play() else {
                 self.player = nil
@@ -127,7 +143,8 @@ final class BackgroundKeepAlive {
         }
     }
 
-    /// One second of 8 kHz mono 16-bit silence.
+    /// One second of 8 kHz mono 16-bit, 20 Hz at ±2 LSB. The samples must not all be zero: iOS
+    /// otherwise treats the buffered stream as inactive during background audio audits.
     private static let silentWAV: Data = {
         let rate: UInt32 = 8_000, samples = rate
         let dataBytes = samples * 2
@@ -137,7 +154,15 @@ final class BackgroundKeepAlive {
         wav.append(contentsOf: Array("RIFF".utf8)); u32(36 + dataBytes); wav.append(contentsOf: Array("WAVE".utf8))
         wav.append(contentsOf: Array("fmt ".utf8)); u32(16); u16(1); u16(1); u32(rate); u32(rate * 2); u16(2); u16(16)
         wav.append(contentsOf: Array("data".utf8)); u32(dataBytes)
-        wav.append(Data(count: Int(dataBytes)))
+        var pcm = Data(capacity: Int(dataBytes))
+        let frequency = 20.0
+        let amplitude = 2.0
+        for index in 0..<Int(samples) {
+            let phase = 2.0 * Double.pi * frequency * Double(index) / Double(rate)
+            var sample = Int16((sin(phase) * amplitude).rounded()).littleEndian
+            withUnsafeBytes(of: &sample) { pcm.append(contentsOf: $0) }
+        }
+        wav.append(pcm)
         return wav
     }()
 

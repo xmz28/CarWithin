@@ -175,8 +175,10 @@ final class ZeehoOutput {
                             nextFrame = ProcessInfo.processInfo.systemUptime + 1.0 / Double(frameRate.rawValue)
                             guard active else { break }
                             let result = queue.sync { () -> H264EncodedFrame? in
-                                guard active, let image = latest else { return nil }
-                                return encode(image, size: size, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: first)
+                                autoreleasepool {
+                                    guard active, let image = latest else { return nil }
+                                    return encode(image, size: size, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: first)
+                                }
                             }
                             guard let result else {
                                 // Preserve the pending pull request until an encodable frame is available.
@@ -184,8 +186,10 @@ final class ZeehoOutput {
                                 for _ in 0..<20 where active && recovered == nil {
                                     Thread.sleep(forTimeInterval: 0.05)
                                     recovered = queue.sync {
-                                        guard let image = latest else { return nil }
-                                        return encode(image, size: size, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: true)
+                                        autoreleasepool {
+                                            guard let image = latest else { return nil }
+                                            return encode(image, size: size, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: true)
+                                        }
                                     }
                                 }
                                 guard let recovered else { throw TailingError.timeout(CWL("等待 H.264 编码画面")) }

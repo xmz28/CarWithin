@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CarWithin 会话实时活动 · 锁屏与灵动岛</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #FF00FF; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+  .board {
+    width: 1600px; padding: 40px; position: relative; overflow: hidden; color: #F2F5FA;
+    background:
+      radial-gradient(1000px 620px at 6% -6%, rgba(3,228,189,.14), transparent 62%),
+      radial-gradient(900px 560px at 98% 2%, rgba(10,132,255,.13), transparent 60%),
+      linear-gradient(180deg, #060B1C 0%, #04070F 58%, #050A17 100%);
+  }
+  .board::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+    background-image: radial-gradient(rgba(255,255,255,.055) 1px, transparent 1.4px); background-size: 26px 26px;
+    mask-image: linear-gradient(180deg, #000 0%, transparent 55%); }
+  .stack { position: relative; }
+
+  .hdr { display: flex; align-items: center; justify-content: space-between; gap: 30px; }
+  .brand { display: flex; align-items: center; gap: 18px; }
+  .appicon { width: 70px; height: 70px; border-radius: 17px; box-shadow: 0 14px 30px rgba(0,0,0,.45), 0 0 0 1px rgba(255,255,255,.12); }
+  .brand h1 { font-size: 32px; font-weight: 700; letter-spacing: .3px; line-height: 1.1; display: flex; align-items: center; gap: 12px; }
+  .brand .ver { font-size: 11px; font-weight: 700; color: #03121D; background: #03E4BD; padding: 3px 8px; border-radius: 6px; letter-spacing: .6px; }
+  .brand p { color: #98A3BD; font-size: 14px; margin-top: 7px; letter-spacing: .2px; }
+  .meta { display: grid; grid-template-columns: auto auto; gap: 6px 14px; text-align: right; font-size: 11.5px; color: #8791AA; }
+  .meta b { color: #C9D1E4; font-weight: 600; text-align: right; }
+  .meta .k { color: #5D6780; letter-spacing: .4px; }
+
+  .lede {
+    margin-top: 26px; padding: 15px 18px; border-radius: 14px;
+    background: linear-gradient(90deg, rgba(3,228,189,.10), rgba(10,132,255,.06) 60%, transparent);
+    border: 1px solid rgba(3,228,189,.20);
+    font-size: 14px; color: #C6D0E4; letter-spacing: .2px;
+  }
+  .lede b { color: #F2F5FA; font-weight: 650; }
+  .lede .sep { color: #3E4A63; margin: 0 10px; }
+
+  .sec { margin-top: 32px; }
+  .sec-h { display: flex; align-items: baseline; gap: 12px; margin-bottom: 16px; }
+  .idx { font: 600 11px/1 "SF Mono", ui-monospace, Menlo, monospace; color: #03E4BD; letter-spacing: 2px; }
+  .sec-h h2 { font-size: 19px; font-weight: 650; letter-spacing: .4px; }
+  .sec-h .ref { margin-left: auto; font-size: 11px; color: #67718A; letter-spacing: .5px; }
+
+  /* 01 three questions */
+  .qgrid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .qc { padding: 16px 18px 14px; border-radius: 14px; background: rgba(255,255,255,.035); border: 1px solid rgba(255,255,255,.08); }
+  .qc .qh { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+  .qc .qn { font: 700 9px/1 "SF Mono", ui-monospace, Menlo, monospace; color: #03E4BD; border: 1px solid rgba(3,228,189,.3); padding: 3px 5px; border-radius: 4px; letter-spacing: .6px; }
+  .qc .qt { font-size: 14px; font-weight: 650; }
+  .qc .qt small { font-size: 9.5px; color: #6C7791; font-weight: 500; margin-left: 5px; letter-spacing: .5px; }
+  .qc p { font-size: 11px; line-height: 1.65; color: #95A0B8; }
+  .qc p b { color: #D8E0F1; font-weight: 600; }
+  .chips { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 9px; }
+  .chips span { font-size: 9.5px; color: #9AA6BF; border: 1px solid rgba(255,255,255,.09); background: rgba(255,255,255,.025); padding: 3px 6px; border-radius: 5px; }
+  .chips span.on { color: #04121C; background: #03E4BD; border-color: #03E4BD; font-weight: 700; }
+  .chips span.warn { color: #FFD08A; border-color: rgba(255,176,32,.28); background: rgba(255,176,32,.06); }
+  .chips span.bad { color: #FFA49C; border-color: rgba(255,90,80,.28); background: rgba(255,90,80,.06); }
+
+  /* 02 phones */
+  .phones { display: grid; grid-template-columns: repeat(5, 288px); gap: 20px; }
+  .ph { width: 288px; }
+  .phone { position: relative; width: 288px; height: 608px; border-radius: 42px; padding: 7px;
+    background: linear-gradient(160deg, #3A4150 0%, #14171F 38%, #0A0C12 100%);
+    box-shadow: 0 26px 55px rgba(0,0,0,.62), 0 0 0 1px rgba(255,255,255,.13), inset 0 0 0 1px rgba(0,0,0,.6); }
+  .screen { position: relative; width: 100%; height: 100%; border-radius: 35px; overflow: hidden; isolation: isolate;
+    background:
+      radial-gradient(88% 58% at 84% 6%, rgba(3,228,189,.24), transparent 56%),
+      radial-gradient(80% 52% at 10% 34%, rgba(52,86,255,.26), transparent 62%),
+      radial-gradient(120% 62% at 50% 104%, rgba(3,228,189,.13), transparent 62%),
+      linear-gradient(166deg, #0B1634 0%, #070E22 46%, #03060F 100%); }
+  .screen::after { content: ""; position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(120% 90% at 50% 30%, transparent 55%, rgba(0,0,0,.38) 100%); }
+  .status { position: absolute; top: 11px; left: 0; right: 0; display: flex; align-items: center; justify-content: flex-end; gap: 5px; padding: 0 18px; z-index: 3; }
+  .sig { display: flex; align-items: flex-end; gap: 1.6px; height: 9px; }
+  .sig i { width: 2.4px; background: #fff; border-radius: 1px; }
+  .sig i:nth-child(1){height:3px;opacity:.55}.sig i:nth-child(2){height:5px;opacity:.72}.sig i:nth-child(3){height:7px;opacity:.86}.sig i:nth-child(4){height:9px}
+  .wifi svg { width: 13px; height: 10px; display: block; }
+  .batt { width: 20px; height: 10px; border: 1.2px solid rgba(255,255,255,.6); border-radius: 3px; padding: 1.4px; }
+  .batt i { display: block; height: 100%; width: 72%; background: #fff; border-radius: 1.4px; }
+  .island { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: 92px; height: 26px; border-radius: 14px; background: #000; z-index: 4; box-shadow: inset 0 0 0 1px rgba(255,255,255,.04); }
+  .island::after { content: ""; position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 6px; height: 6px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #1B2946, #05080E 70%); }
+  .lock { position: absolute; inset: 0; z-index: 2; text-align: center; }
+  .lock-date { margin-top: 58px; font-size: 11.5px; font-weight: 600; letter-spacing: .6px; color: rgba(255,255,255,.88); }
+  .lock-time { margin-top: -3px; font-size: 74px; font-weight: 280; line-height: 1; letter-spacing: -2.2px; color: #fff; text-shadow: 0 4px 26px rgba(0,0,0,.35); }
+  .lock-tools { position: absolute; left: 22px; right: 22px; bottom: 30px; display: flex; justify-content: space-between; z-index: 3; }
+  .tool { width: 34px; height: 34px; border-radius: 50%; background: rgba(255,255,255,.13); display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,.86); box-shadow: inset 0 0 0 1px rgba(255,255,255,.06); }
+  .tool svg { width: 16px; height: 16px; }
+  .homebar { position: absolute; left: 50%; bottom: 9px; transform: translateX(-50%); width: 105px; height: 4px; border-radius: 4px; background: rgba(255,255,255,.55); z-index: 5; }
+
+  /* live activity card */
+  .la { margin: 22px 12px 0; text-align: left; border-radius: 19px; padding: 11px 13px 10px;
+    background: linear-gradient(165deg, rgba(255,255,255,.185), rgba(255,255,255,.075));
+    border: 1px solid rgba(255,255,255,.17);
+    box-shadow: 0 10px 26px rgba(0,0,0,.36), inset 0 1px 0 rgba(255,255,255,.14);
+    backdrop-filter: blur(14px); }
+  .la-h { display: flex; align-items: center; gap: 6px; margin-bottom: 7px; }
+  .la-h img { width: 15px; height: 15px; border-radius: 3.5px; }
+  .la-app { font-size: 10px; font-weight: 600; color: rgba(255,255,255,.9); letter-spacing: .2px; }
+  .la-ago { margin-left: auto; font-size: 9px; color: rgba(255,255,255,.55); }
+  .la-title-row { display: flex; align-items: center; gap: 7px; }
+  .la-t { font-size: 13px; font-weight: 650; letter-spacing: .1px; color: #fff; white-space: nowrap; }
+  .la-tag { font-size: 7.5px; font-weight: 700; letter-spacing: .5px; padding: 2.5px 4px; border-radius: 4px; background: rgba(255,176,32,.16); color: #FFC66D; border: 1px solid rgba(255,176,32,.25); }
+  .la-dur { margin-left: auto; display: flex; align-items: center; gap: 3.5px; font-size: 12.5px; font-weight: 650; color: rgba(255,255,255,.88); letter-spacing: .1px; }
+  .la-dur svg { width: 10px; height: 10px; opacity: .6; }
+  .la-mode { display: flex; align-items: center; gap: 5px; font-size: 10.5px; color: rgba(255,255,255,.74); margin-top: 4px; }
+  .la-mode svg { width: 11px; height: 11px; opacity: .8; flex: none; }
+  .health { display: flex; align-items: center; gap: 5px; margin-top: 8px; padding-top: 7px; border-top: 1px solid rgba(255,255,255,.10); font-size: 9.5px; color: rgba(255,255,255,.74); }
+  .hdot { width: 5px; height: 5px; border-radius: 50%; background: #32D74B; box-shadow: 0 0 6px rgba(50,215,75,.75); flex: none; }
+  .hdot.amber { background: #FFB020; box-shadow: 0 0 6px rgba(255,176,32,.7); }
+  .hdot.red { background: #FF5A50; box-shadow: 0 0 6px rgba(255,90,80,.7); }
+  .hdot.gray { background: #98A3B8; box-shadow: none; }
+  .hbeat { margin-left: auto; color: rgba(255,255,255,.48); font-size: 9px; }
+  .la.stale { opacity: .62; filter: saturate(.72); border-color: rgba(255,255,255,.10); }
+  .la.stale .la-ago { color: rgba(255,255,255,.4); }
+  .tap-hint { margin-top: 7px; font-size: 9px; color: rgba(255,255,255,.5); display: flex; align-items: center; gap: 3px; }
+  .tap-hint svg { width: 9px; height: 9px; }
+
+  figcaption { padding: 14px 2px 0; }
+  .cap-h { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 650; color: #E8EDF8; }
+  .cap-h .en { font: 500 9px/1 "SF Mono", ui-monospace, Menlo, monospace; letter-spacing: 1px; color: #6A748D; margin-left: auto; }
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .dot.teal { background: #03E4BD; box-shadow: 0 0 8px rgba(3,228,189,.8); }
+  .dot.green { background: #32D74B; box-shadow: 0 0 8px rgba(50,215,75,.7); }
+  .dot.amber { background: #FFB020; box-shadow: 0 0 8px rgba(255,176,32,.7); }
+  .dot.red { background: #FF5A50; box-shadow: 0 0 8px rgba(255,90,80,.7); }
+  .dot.gray { background: #A8B1C6; }
+  figcaption p { font-size: 10.5px; line-height: 1.65; color: #8E99B2; margin-top: 5px; }
+  .chips.refs { margin-top: 7px; }
+  .chips.refs span { font: 500 8.5px/1 "SF Mono", ui-monospace, Menlo, monospace; color: #7B86A0; border: 1px solid rgba(255,255,255,.10); padding: 3px 5px; border-radius: 4px; letter-spacing: .2px; }
+
+  /* 03 island */
+  .islands { display: grid; grid-template-columns: 430px 690px 360px; gap: 20px; align-items: stretch; }
+  .ex { border-radius: 16px; border: 1px solid rgba(255,255,255,.09); background: rgba(255,255,255,.028); padding: 18px; }
+  .ex h3 { font-size: 12px; font-weight: 650; letter-spacing: .4px; color: #DCE4F5; display: flex; align-items: center; gap: 7px; }
+  .ex h3 .en { font: 500 8.5px/1 "SF Mono", ui-monospace, Menlo, monospace; color: #5F6A83; letter-spacing: 1px; }
+  .ex p { font-size: 10.5px; line-height: 1.7; color: #8B96AF; margin-top: 9px; }
+  .ex p b { color: #D8E0F1; font-weight: 600; }
+  .stagewrap { margin-top: 14px; border-radius: 14px; padding: 20px 16px; background:
+      radial-gradient(80% 90% at 82% 10%, rgba(3,228,189,.20), transparent 60%),
+      radial-gradient(90% 90% at 12% 95%, rgba(52,86,255,.22), transparent 60%),
+      linear-gradient(160deg,#0C1734,#050A18); border: 1px solid rgba(255,255,255,.07); display: flex; justify-content: center; }
+  .island-pill { width: 158px; height: 42px; border-radius: 22px; background: #000; display: flex; align-items: center; justify-content: space-between; padding: 0 15px; box-shadow: 0 6px 16px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.05); }
+  .island-pill .left { display: flex; align-items: center; color: #03E4BD; }
+  .island-pill .left svg { width: 17px; height: 17px; }
+  .island-pill .pct { font-size: 14px; font-weight: 650; color: #fff; letter-spacing: -.2px; }
+  .island-expanded { width: 430px; border-radius: 38px; background: #000; padding: 16px 20px 14px; box-shadow: 0 10px 28px rgba(0,0,0,.6), 0 0 0 1px rgba(255,255,255,.06); }
+  .ie-top { display: flex; align-items: center; gap: 11px; }
+  .ie-ic { width: 34px; height: 34px; border-radius: 10px; background: rgba(3,228,189,.14); display: flex; align-items: center; justify-content: center; color: #03E4BD; flex: none; }
+  .ie-ic svg { width: 20px; height: 20px; }
+  .ie-txt { flex: 1; min-width: 0; }
+  .ie-title { font-size: 14px; font-weight: 650; color: #fff; letter-spacing: .1px; }
+  .ie-sub { font-size: 10px; color: rgba(255,255,255,.58); margin-top: 2px; }
+  .ie-pct { font-size: 23px; font-weight: 700; color: #fff; letter-spacing: -.5px; }
+  .ie-health { display: flex; align-items: center; gap: 5px; margin-top: 11px; padding-top: 9px; border-top: 1px solid rgba(255,255,255,.10); font-size: 9.5px; color: rgba(255,255,255,.68); }
+  .ie-health .hbeat { color: rgba(255,255,255,.45); }
+  .minimal { width: 60px; height: 60px; border-radius: 50%; background: #000; display: flex; align-items: center; justify-content: center; position: relative; box-shadow: 0 6px 16px rgba(0,0,0,.55); color: #03E4BD; }
+  .minimal svg { width: 24px; height: 24px; }
+  .minimal .m-dot { position: absolute; right: 12px; bottom: 13px; width: 7px; height: 7px; border-radius: 50%; background: #32D74B; box-shadow: 0 0 6px rgba(50,215,75,.8); }
+  .exnote { font: 500 8.5px/1.5 "SF Mono", ui-monospace, Menlo, monospace; color: #6E7993; margin-top: 10px; letter-spacing: .2px; }
+  .rule2 { font-size: 10.5px; line-height: 1.7; color: #8B96AF; margin-top: 10px; }
+  .rule2 b { color: #D8E0F1; font-weight: 600; }
+
+  /* health strip */
+  .health-strip { margin-top: 22px; display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .hc { border-radius: 12px; border: 1px solid rgba(255,255,255,.09); background: rgba(255,255,255,.025); padding: 12px 14px; }
+  .hc h5 { font-size: 10.5px; font-weight: 650; color: #DDE5F4; display: flex; align-items: center; gap: 6px; }
+  .hc p { font-size: 9.5px; color: #8B96AF; line-height: 1.6; margin-top: 5px; }
+  .hc .line { margin-top: 6px; font: 500 9px/1.4 "SF Mono", ui-monospace, Menlo, monospace; color: #AEB8CE; }
+
+  /* footer */
+  .foot { margin-top: 28px; border-top: 1px solid rgba(255,255,255,.09); padding-top: 20px; display: grid; grid-template-columns: 1.25fr 1fr; gap: 34px; }
+  .foot h4 { font-size: 12px; font-weight: 650; letter-spacing: .5px; color: #DCE4F5; margin-bottom: 10px; }
+  .boundary { font-size: 10.5px; color: #93A0B9; line-height: 1.75; }
+  .boundary b { color: #E4EAF6; font-weight: 650; }
+  .boundary .warn { color: #FFC66D; }
+  .accept { display: grid; grid-template-columns: 1fr 1fr; gap: 7px 14px; }
+  .accept div { font-size: 10.5px; color: #93A0B9; line-height: 1.5; display: flex; gap: 7px; }
+  .accept i { font-style: normal; color: #03E4BD; font-weight: 700; }
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="stack">
+
+    <header class="hdr">
+      <div class="brand">
+        <img class="appicon" src="../../../App/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="">
+        <div>
+          <h1>CarWithin 会话实时活动<span class="ver">重设计 v2</span></h1>
+          <p>连接模式 · 连接状态 · 后台保持心跳　｜　锁屏 + 灵动岛 + 应用内，同一份会话快照</p>
+        </div>
+      </div>
+      <div class="meta">
+        <span class="k">定位</span><b>状态型实时活动（非进度）</b>
+        <span class="k">平台</span><b>iOS 16.1+ · ActivityKit</b>
+        <span class="k">日期</span><b>2026-11-30 · 待验收</b>
+      </div>
+    </header>
+
+    <p class="lede">
+      会话没有总数 → <b>不画百分比</b>。这个实时活动只回答三件事：<b>什么连接模式</b>、<b>跑到哪一步</b>、<b>后台还活着吗</b>。
+      <span class="sep">|</span>一个 CarPlay 会话 = 一个固定活动实例，停止时给一次总结，不堆叠。
+    </p>
+
+    <section class="sec">
+      <div class="sec-h"><span class="idx">01</span><h2>卡面只放三层信息</h2><span class="ref">规范 §1 · 无总数使用状态文案</span></div>
+      <div class="qgrid">
+        <div class="qc">
+          <div class="qh"><span class="qn">MODE</span><span class="qt">连接与输出<small>决定标题与图标</small></span></div>
+          <p>连接模式决定标题（本机 CarPlay / 投送 iPad / 接收设备），输出方式决定图标与副标题。锁屏一眼知道画面去了哪里。</p>
+          <div class="chips">
+            <span class="on">本机 CarPlay</span><span>投送 iPad</span><span>接收设备</span><span>浏览器</span><span>CarLife</span><span>AirPlay</span><span>仪表</span>
+          </div>
+        </div>
+        <div class="qc">
+          <div class="qh"><span class="qn">STATE</span><span class="qt">连接状态<small>只说阶段，不猜剩余</small></span></div>
+          <p>启动、等待接收端、运行、重连、暂停、停止。时长由系统计时器渲染，不给「还剩 2 分钟」。</p>
+          <div class="chips">
+            <span>启动中</span><span>等待接收端</span><span class="on">运行中</span><span>重连中</span><span class="warn">已暂停</span><span>已停止</span>
+          </div>
+        </div>
+        <div class="qc">
+          <div class="qh"><span class="qn">KEEP</span><span class="qt">后台保持<small>心跳 + 恢复次数</small></span></div>
+          <p>60 秒心跳写进活动；停止心跳后系统标为 stale，视图自己变暗。挂起、被回收、音频被抢都能看出来。</p>
+          <div class="chips">
+            <span class="on">正常</span><span>已恢复 2 次</span><span>已关闭</span><span class="bad">心跳过期</span>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="sec-h"><span class="idx">02</span><h2>锁屏实时活动 · 五种状态</h2><span class="ref">一个固定实例 · 同 sessionId 更新，不堆叠</span></div>
+      <div class="phones">
+
+        <!-- 1 STARTING -->
+        <figure class="ph">
+          <div class="phone"><div class="screen">
+            <div class="status"><div class="sig"><i></i><i></i><i></i><i></i></div><div class="wifi"><svg viewBox="0 0 16 12" fill="#fff"><path d="M8 10.8 6.2 8.9a2.6 2.6 0 0 1 3.6 0L8 10.8Z"/><path d="M4.8 7.3 3.5 6a6.5 6.5 0 0 1 9 0l-1.3 1.3a4.7 4.7 0 0 0-6.4 0Z" opacity=".92"/><path d="M2.2 4.6 1 3.4a9.9 9.9 0 0 1 14 0l-1.2 1.2a8.2 8.2 0 0 0-11.6 0Z" opacity=".8"/></svg></div><div class="batt"><i></i></div></div>
+            <div class="island"></div>
+            <div class="lock">
+              <div class="lock-date">11月30日 星期一</div>
+              <div class="lock-time">9:41</div>
+              <div class="la">
+                <div class="la-h"><img src="../../../App/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt=""><span class="la-app">CarWithin</span><span class="la-ago">现在</span></div>
+                <div class="la-title-row"><span class="la-t">CarPlay 启动中</span><span class="la-dur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2" stroke-linecap="round"/></svg>8 秒</span></div>
+                <div class="la-mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="6.5" y="2.8" width="11" height="18.4" rx="3"/><path d="M10.6 18.2h2.8"/></svg>正在连接本机 CarPlay</div>
+                <div class="health"><span class="hdot"></span>后台保持已开启<span class="hbeat">等待首帧</span></div>
+              </div>
+            </div>
+            <div class="lock-tools">
+              <div class="tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 3.4h5.6v2.7l-1.1 2.1v11.4h-3.4V8.2L9.2 6.1V3.4Z"/><path d="M10.5 11.4h3M10.5 14.4h3" opacity=".55"/></svg></div>
+              <div class="tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.4h3.2l1.4-1.8h6.8l1.4 1.8H20a1.4 1.4 0 0 1 1.4 1.4v7.2A1.4 1.4 0 0 1 20 18.4H4a1.4 1.4 0 0 1-1.4-1.4v-7.2A1.4 1.4 0 0 1 4 8.4Z"/><circle cx="12" cy="13.4" r="3"/></svg></div>
+            </div>
+            <div class="homebar"></div>
+          </div></div>
+          <figcaption>
+            <div class="cap-h"><span class="dot teal"></span>启动中<span class="en">STARTING</span></div>
+            <p>没有总数、没有剩余时间；只显示已用时间与当前阶段。首帧出现后切换到「运行中」。</p>
+            <div class="chips refs"><span>R-COPY-4</span><span>R-THR-1</span><span>R-SNAP-4</span></div>
+          </figcaption>
+        </figure>
+
+        <!-- 2 BROWSER RUNNING -->
+        <figure class="ph">
+          <div class="phone"><div class="screen">
+            <div class="status"><div class="sig"><i></i><i></i><i></i><i></i></div><div class="wifi"><svg viewBox="0 0 16 12" fill="#fff"><path d="M8 10.8 6.2 8.9a2.6 2.6 0 0 1 3.6 0L8 10.8Z"/><path d="M4.8 7.3 3.5 6a6.5 6.5 0 0 1 9 0l-1.3 1.3a4.7 4.7 0 0 0-6.4 0Z" opacity=".92"/><path d="M2.2 4.6 1 3.4a9.9 9.9 0 0 1 14 0l-1.2 1.2a8.2 8.2 0 0 0-11.6 0Z" opacity=".8"/></svg></div><div class="batt"><i></i></div></div>
+            <div class="island"></div>
+            <div class="lock">
+              <div class="lock-date">11月30日 星期一</div>
+              <div class="lock-time">9:41</div>
+              <div class="la">
+                <div class="la-h"><img src="../../../App/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt=""><span class="la-app">CarWithin</span><span class="la-ago">现在</span></div>
+                <div class="la-title-row"><span class="la-t">CarPlay 运行中</span><span class="la-dur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2" stroke-linecap="round"/></svg>42:18</span></div>
+                <div class="la-mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.6"/><path d="M3.6 12h16.8M12 3.4c2.6 2.4 3.9 5.3 3.9 8.6s-1.3 6.2-3.9 8.6c-2.6-2.4-3.9-5.3-3.9-8.6S9.4 5.8 12 3.4Z"/></svg>浏览器 · 2 个接收端</div>
+                <div class="health"><span class="hdot"></span>后台保持正常<span class="hbeat">心跳 刚刚</span></div>
+              </div>
+            </div>
+            <div class="lock-tools">
+              <div class="tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 3.4h5.6v2.7l-1.1 2.1v11.4h-3.4V8.2L9.2 6.1V3.4Z"/><path d="M10.5 11.4h3M10.5 14.4h3" opacity=".55"/></svg></div>
+              <div class="tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.4h3.2l1.4-1.8h6.8l1.4 1.8H20a1.4 1.4 0 0 1 1.4 1.4v7.2A1.4 1.4 0 0 1 20 18.4H4a1.4 1.4 0 0 1-1.4-1.4v-7.2A1.4 1.4 0 0 1 4 8.4Z"/><circle cx="12" cy="13.4" r="3"/></svg></div>
+            </div>
+            <div class="homebar"></div>
+          </div></div>
+          <figcaption>
+            <div class="cap-h"><span class="dot green"></span>运行中 · 浏览器<span class="en">RUNNING</span></div>
+            <p>模式 + 接收端数量 + 已运行时长 + 后台保持。接收端上限 4，数字来自 VideoOutputServer 的真实计数。</p>
+            <div class="chips refs"><span>I2</span><span>R-IOS-2</span><span>R-IOS-8</span><span>R-OWN-2</span></div>
+          </figcaption>
+        </figure>
+
+        <!-- 3 INSTRUMENT RUNNING -->
+        <figure class="ph">
+          <div class="phone"><div class="screen">
+            <div class="status"><div class="sig"><i></i><i></i><i></i><i></i></div><div class="wifi"><svg viewBox="0 0 16 12" fill="#fff"><path d="M8 10.8 6.2 8.9a2.6 2.6 0 0 1 3.6 0L8 10.8Z"/><path d="M4.8 7.3 3.5 6a6.5 6.5 0 0 1 9 0l-1.3 1.3a4.7 4.7 0 0 0-6.4 0Z" opacity=".92"/><path d="M2.2 4.6 1 3.4a9.9 9.9 0 0 1 14 0l-1.2 1.2a8.2 8.2 0 0 0-11.6 0Z" opacity=".8"/></svg></div><div class="batt"><i></i></div></div>
+            <div class="island"></div>
+            <div class="lock">
+              <div class="lock-date">11月30日 星期一</div>
+              <div class="lock-time">9:41</div>
+              <div class="la">
+                <div class="la-h"><img src="../../../App/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt=""><span class="la-app">CarWithin</span><span class="la-ago">现在</span></div>
+                <div class="la-title-row"><span class="la-t">CarPlay 运行中</span><span class="la-dur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2" stroke-linecap="round"/></svg>1:12:04</span></div>
+                <div class="la-mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5.2" width="18" height="12" rx="2.2"/><path d="M9 20.2h6M12 17.2v3"/></svg>极核 6.2 寸 · 已连接</div>
+                <div class="health"><span class="hdot"></span>后台保持正常<span class="hbeat">心跳 刚刚</span></div>
+              </div>
+            </div>
+            <div class="lock-tools">
+              <div class="tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 3.4h5.6v2.7l-1.1 2.1v11.4h-3.4V8.2L9.2 6.1V3.4Z"/><path d="M10.5 11.4h3M10.5 14.4h3" opacity=".55"/></svg></div>
+              <div class="tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.4h3.2l1.4-1.8h6.8l1.4 1.8H20a1.4 1.4 0 0 1 1.4 1.4v7.2A1.4 1.4 0 0 1 20 18.4H4a1.4 1.4 0 0 1-1.4-1.4v-7.2A1.4 1.4 0 0 1 4 8.4Z"/><circle cx="12" cy="13.4" r="3"/></svg></div>
+            </div>
+            <div class="homebar"></div>
+          </div></div>
+          <figcaption>
+            <div class="cap-h"><span class="dot green"></span>运行中 · 仪表<span class="en">RUNNING</span></div>
+            <p>仪表模式显示具体型号与「已连接」，替代没有意义的接收端计数；型号从输出配置映射，不出现 IP。</p>
+            <div class="chips refs"><span>R-COPY-1</span><span>R-COPY-3</span><span>R-COPY-7</span></div>
+          </figcaption>
+        </figure>
+
+        <!-- 4 STALE -->
+        <figure class="ph">
+          <div class="phone"><div class="screen">
+            <div class="status"><div class="sig"><i></i><i></i><i></i><i></i></div><div class="wifi"><svg viewBox="0 0 16 12" fill="#fff"><path d="M8 10.8 6.2 8.9a2.6 2.6 0 0 1 3.6 0L8 10.8Z"/><path d="M4.8 7.3 3.5 6a6.5 6.5 0 0 1 9 0l-1.3 1.3a4.7 4.7 0 0 0-6.4 0Z" opacity=".92"/><path d="M2.2 4.6 1 3.4a9.9 9.9 0 0 1 14 0l-1.2 1.2a8.2 8.2 0 0 0-11.6 0Z" opacity=".8"/></svg></div><div class="batt"><i></i></div></div>
+            <div class="island"></div>
+            <div class="lock">
+              <div class="lock-date">11月30日 星期一</div>
+              <div class="lock-time">9:41</div>
+              <div class="la stale">
+                <div class="la-h"><img src="../../../App/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt=""><span class="la-app">CarWithin</span><span class="la-ago">已过期</span></div>
+                <div class="la-title-row"><span class="la-t">CarPlay 可能已暂停</span><span class="la-dur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2" stroke-linecap="round"/></svg>42:18</span></div>
+                <div class="la-mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.6"/><path d="M3.6 12h16.8M12 3.4c2.6 2.4 3.9 5.3 3.9 8.6s-1.3 6.2-3.9 8.6c-2.6-2.4-3.9-5.3-3.9-8.6S9.4 5.8 12 3.4Z"/></svg>浏览器 · 2 个接收端</div>
+                <div class="health"><span class="hdot red"></span>心跳已停止<span class="hbeat">2 分钟前</span></div>
+                <div class="tap-hint">轻点回到 App 恢复</div>
+              </div>
+            </div>
+            <div class="lock-tools">
+              <div class="tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 3.4h5.6v2.7l-1.1 2.1v11.4h-3.4V8.2L9.2 6.1V3.4Z"/><path d="M10.5 11.4h3M10.5 14.4h3" opacity=".55"/></svg></div>
+              <div class="tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.4h3.2l1.4-1.8h6.8l1.4 1.8H20a1.4 1.4 0 0 1 1.4 1.4v7.2A1.4 1.4 0 0 1 20 18.4H4a1.4 1.4 0 0 1-1.4-1.4v-7.2A1.4 1.4 0 0 1 4 8.4Z"/><circle cx="12" cy="13.4" r="3"/></svg></div>
+            </div>
+            <div class="homebar"></div>
+          </div></div>
+          <figcaption>
+            <div class="cap-h"><span class="dot red"></span>心跳过期<span class="en">STALE</span></div>
+            <p>应用被挂起或回收后不再写心跳；系统把活动标为 stale，视图用 <b>context.isStale</b> 自己变暗。说「可能」而不是「已暂停」，因为后台更新本身也可能延迟。</p>
+            <div class="chips refs"><span>R-ERR-3</span><span>R-IOS-3</span><span>staleDate</span></div>
+          </figcaption>
+        </figure>
+
+        <!-- 5 STOPPED -->
+        <figure class="ph">
+          <div class="phone"><div class="screen">
+            <div class="status"><div class="sig"><i></i><i></i><i></i><i></i></div><div class="wifi"><svg viewBox="0 0 16 12" fill="#fff"><path d="M8 10.8 6.2 8.9a2.6 2.6 0 0 1 3.6 0L8 10.8Z"/><path d="M4.8 7.3 3.5 6a6.5 6.5 0 0 1 9 0l-1.3 1.3a4.7 4.7 0 0 0-6.4 0Z" opacity=".92"/><path d="M2.2 4.6 1 3.4a9.9 9.9 0 0 1 14 0l-1.2 1.2a8.2 8.2 0 0 0-11.6 0Z" opacity=".8"/></svg></div><div class="batt"><i></i></div></div>
+            <div class="island"></div>
+            <div class="lock">
+              <div class="lock-date">11月30日 星期一</div>
+              <div class="lock-time">9:41</div>
+              <div class="la">
+                <div class="la-h"><img src="../../../App/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt=""><span class="la-app">CarWithin</span><span class="la-ago">现在</span></div>
+                <div class="la-title-row"><span class="la-t">CarPlay 已停止</span><span class="la-dur"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2" stroke-linecap="round"/></svg>1:12:04</span></div>
+                <div class="la-mode"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.6"/><path d="M3.6 12h16.8M12 3.4c2.6 2.4 3.9 5.3 3.9 8.6s-1.3 6.2-3.9 8.6c-2.6-2.4-3.9-5.3-3.9-8.6S9.4 5.8 12 3.4Z"/></svg>浏览器 · 2 个接收端 · 用户停止</div>
+                <div class="health"><span class="hdot gray"></span>已停止输出<span class="hbeat">10 秒后收起</span></div>
+              </div>
+            </div>
+            <div class="lock-tools">
+              <div class="tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.2 3.4h5.6v2.7l-1.1 2.1v11.4h-3.4V8.2L9.2 6.1V3.4Z"/><path d="M10.5 11.4h3M10.5 14.4h3" opacity=".55"/></svg></div>
+              <div class="tool"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.4h3.2l1.4-1.8h6.8l1.4 1.8H20a1.4 1.4 0 0 1 1.4 1.4v7.2A1.4 1.4 0 0 1 20 18.4H4a1.4 1.4 0 0 1-1.4-1.4v-7.2A1.4 1.4 0 0 1 4 8.4Z"/><circle cx="12" cy="13.4" r="3"/></svg></div>
+            </div>
+            <div class="homebar"></div>
+          </div></div>
+          <figcaption>
+            <div class="cap-h"><span class="dot gray"></span>已停止<span class="en">STOPPED</span></div>
+            <p>终态给一次总结：模式、时长、结束原因；10 秒后收起。不是错误就不标红。</p>
+            <div class="chips refs"><span>R-IOS-3</span><span>I5</span><span>R-COPY-8</span></div>
+          </figcaption>
+        </figure>
+
+      </div>
+    </section>
+
+    <section class="sec">
+      <div class="sec-h"><span class="idx">03</span><h2>灵动岛 · 三种摆放形态</h2><span class="ref">R-IOS-7 · 紧凑放模式与时长，展开放状态与心跳</span></div>
+      <div class="islands">
+
+        <div class="ex">
+          <h3>紧凑态 <span class="en">COMPACT</span></h3>
+          <div class="stagewrap">
+            <div class="island-pill">
+              <span class="left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.6" opacity=".7"/><path d="M3.6 12h16.8M12 3.4c2.6 2.4 3.9 5.3 3.9 8.6s-1.3 6.2-3.9 8.6c-2.6-2.4-3.9-5.3-3.9-8.6S9.4 5.8 12 3.4Z" opacity=".7"/></svg></span>
+              <span class="pct">42:18</span>
+            </div>
+          </div>
+          <p>左侧模式图标，右侧已运行时长；时长由系统计时器渲染，<b>不需要 App 每次刷新</b>。挂起后时长继续走，靠心跳判断真假。</p>
+          <div class="exnote">compactLeading / compactTrailing</div>
+        </div>
+
+        <div class="ex">
+          <h3>展开态 <span class="en">EXPANDED</span></h3>
+          <div class="stagewrap">
+            <div class="island-expanded">
+              <div class="ie-top">
+                <div class="ie-ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.6"/><path d="M3.6 12h16.8M12 3.4c2.6 2.4 3.9 5.3 3.9 8.6s-1.3 6.2-3.9 8.6c-2.6-2.4-3.9-5.3-3.9-8.6S9.4 5.8 12 3.4Z"/></svg></div>
+                <div class="ie-txt"><div class="ie-title">CarPlay 运行中</div><div class="ie-sub">浏览器 · 2 个接收端</div></div>
+                <div class="ie-pct">42:18</div>
+              </div>
+              <div class="ie-health"><span class="hdot"></span>后台保持正常<span class="hbeat">心跳 30 秒前</span></div>
+            </div>
+          </div>
+          <p>标题 + 模式 + 时长 + 心跳。没有进度条，没有「还剩多久」；<b>禁止长文案、IP、文件名</b>。</p>
+          <div class="exnote">expanded · 长按展开</div>
+        </div>
+
+        <div class="ex">
+          <h3>极小态 <span class="en">MINIMAL</span></h3>
+          <div class="stagewrap">
+            <div class="minimal">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="12" cy="12" r="8.6"/><path d="M3.6 12h16.8M12 3.4c2.6 2.4 3.9 5.3 3.9 8.6s-1.3 6.2-3.9 8.6c-2.6-2.4-3.9-5.3-3.9-8.6S9.4 5.8 12 3.4Z"/></svg>
+              <span class="m-dot"></span>
+            </div>
+          </div>
+          <p>多活动并排时只保留模式图标 + 一个健康点；绿色正常、琥珀恢复中、红色心跳过期。</p>
+          <div class="exnote">minimal</div>
+        </div>
+
+      </div>
+      <div class="rule2">
+        <b>时长：</b>所有时长交给系统计时器，App 只在状态变化和 60 秒心跳时更新，不做每秒刷新。
+        <b>终态：</b>停止后 10 秒收起；应用被杀时没有终态，卡面会因心跳过期而变暗，下次启动再接管或结束。
+      </div>
+    </section>
+
+    <div class="health-strip">
+      <div class="hc">
+        <h5><span class="dot green"></span>后台保持正常</h5>
+        <p>音频在播、看门狗稳定；60 秒心跳持续。</p>
+        <div class="line">● 后台保持正常 · 心跳 刚刚</div>
+      </div>
+      <div class="hc">
+        <h5><span class="dot amber"></span>已恢复</h5>
+        <p>音频被抢或路由变化后看门狗拉回来了，显示恢复次数。</p>
+        <div class="line">◐ 后台保持正常 · 已恢复 2 次</div>
+      </div>
+      <div class="hc">
+        <h5><span class="dot gray"></span>保活已关闭</h5>
+        <p>用户关掉「锁屏与后台继续运行」；卡面提前警告，不假装能后台。</p>
+        <div class="line">○ 锁屏后将暂停 · 已关闭</div>
+      </div>
+      <div class="hc">
+        <h5><span class="dot red"></span>心跳过期</h5>
+        <p>超过 120 秒没有新心跳；系统标为 stale，视图自己变暗并提示回 App。</p>
+        <div class="line">● 心跳已停止 · 2 分钟前</div>
+      </div>
+    </div>
+
+    <footer class="foot">
+      <div>
+        <h4>先划清边界：实时活动是仪表盘，不是发动机</h4>
+        <div class="boundary">
+          iOS 不为实时活动提供后台执行时间；应用被挂起后活动仍在，但心跳会停止。真正维持 CarPlay 会话的仍是
+          <b>静音音频 + 画中画 + 看门狗</b>（已有实现）。这次的实时活动承担三件可验证的事：
+          <b class="warn">让保活状态可见</b>、<b class="warn">心跳停止时自动变暗</b>、<b class="warn">点按回到 App 恢复</b>。
+        </div>
+      </div>
+      <div>
+        <h4>验收焦点</h4>
+        <div class="accept">
+          <div><i>①</i>一个会话只对应一个活动，重启先接管，不出现第二张卡</div>
+          <div><i>②</i>模式 / 状态 / 心跳同屏，没有假百分比与剩余时间</div>
+          <div><i>③</i>心跳 60 秒；120 秒无更新由系统标 stale</div>
+          <div><i>④</i>关闭实时活动、iOS 16.0、Catalyst：静默降级，主界面状态照常</div>
+        </div>
+      </div>
+    </footer>
+
+  </div>
+</div>
+</body>
+</html>

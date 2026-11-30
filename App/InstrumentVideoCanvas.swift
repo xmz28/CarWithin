@@ -10,6 +10,11 @@ final class InstrumentVideoCanvas {
     private lazy var compositor = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
     private var cachedJPEG: Data?
     private var cachedBounds: CGRect?
+    /// Reuse one IOSurface-backed buffer for per-frame resize/composite. Creating a new
+    /// CVPixelBuffer for every frame at 1600×770 → 1024×488 produces tens of MB/s of autoreleased
+    /// surfaces and is a common Jetsam trigger on long instrument-output sessions.
+    private var fittedBuffer: CVPixelBuffer?
+    private var fittedBufferSize: (width: Int, height: Int)?
 
     func setBMSOverlay(_ image: CGImage?, configuration: ANTBMSCardConfiguration) {
         bmsOverlay = image.map { CIImage(cgImage: $0) }
@@ -36,10 +41,18 @@ final class InstrumentVideoCanvas {
 
     func fittedImage(_ image: CVPixelBuffer, width: Int, height: Int) throws -> CVPixelBuffer {
         if bmsOverlay == nil, CVPixelBufferGetWidth(image) == width, CVPixelBufferGetHeight(image) == height { return image }
-        var buffer: CVPixelBuffer?
-        let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
-                                         [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
-        guard status == kCVReturnSuccess, let buffer else { throw CanvasError.allocation(status) }
+        let buffer: CVPixelBuffer
+        if let fittedBuffer, let size = fittedBufferSize, size == (width, height) {
+            buffer = fittedBuffer
+        } else {
+            var created: CVPixelBuffer?
+            let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
+                                             [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &created)
+            guard status == kCVReturnSuccess, let created else { throw CanvasError.allocation(status) }
+            fittedBuffer = created
+            fittedBufferSize = (width, height)
+            buffer = created
+        }
         let bounds = CGRect(x: 0, y: 0, width: width, height: height)
         compositor.render(fittedCanvas(image, in: bounds), to: buffer, bounds: bounds, colorSpace: CGColorSpaceCreateDeviceRGB())
         return buffer

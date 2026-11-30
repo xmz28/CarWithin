@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>CarWithin 实时通知原型 · 应用内与文案</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { background: #FF00FF; }
+  body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif; -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums; }
+  .board {
+    width: 1600px; padding: 40px; position: relative; overflow: hidden; color: #F2F5FA;
+    background:
+      radial-gradient(1000px 620px at 6% -6%, rgba(3,228,189,.14), transparent 62%),
+      radial-gradient(900px 560px at 98% 2%, rgba(10,132,255,.13), transparent 60%),
+      linear-gradient(180deg, #060B1C 0%, #04070F 58%, #050A17 100%);
+  }
+  .board::before { content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .5;
+    background-image: radial-gradient(rgba(255,255,255,.055) 1px, transparent 1.4px); background-size: 26px 26px;
+    mask-image: linear-gradient(180deg, #000 0%, transparent 55%); }
+  .stack { position: relative; }
+
+  .hdr { display: flex; align-items: center; justify-content: space-between; gap: 24px; }
+  .brand { display: flex; align-items: center; gap: 14px; }
+  .appicon { width: 46px; height: 46px; border-radius: 11px; box-shadow: 0 10px 22px rgba(0,0,0,.4), 0 0 0 1px rgba(255,255,255,.12); }
+  .brand h1 { font-size: 23px; font-weight: 700; letter-spacing: .2px; display: flex; align-items: center; gap: 10px; }
+  .brand .ver { font-size: 10px; font-weight: 700; color: #03121D; background: #03E4BD; padding: 3px 7px; border-radius: 5px; letter-spacing: .5px; }
+  .brand p { font-size: 12px; color: #8B96AF; margin-top: 5px; }
+  .meta { font-size: 11px; color: #7C879F; text-align: right; line-height: 1.7; }
+  .meta b { color: #C9D1E4; font-weight: 600; }
+
+  .sec { margin-top: 30px; }
+  .sec-h { display: flex; align-items: baseline; gap: 11px; margin-bottom: 16px; }
+  .idx { font: 600 11px/1 "SF Mono", ui-monospace, Menlo, monospace; color: #03E4BD; letter-spacing: 2px; }
+  .sec-h h2 { font-size: 18px; font-weight: 650; letter-spacing: .4px; }
+  .sec-h .ref { margin-left: auto; font-size: 10.5px; color: #67718A; letter-spacing: .4px; }
+
+  .cols { display: grid; grid-template-columns: 360px 1fr; gap: 36px; align-items: start; }
+  .colL { position: relative; }
+  .colL .cap { margin-top: 14px; font-size: 10.5px; color: #8A96B0; line-height: 1.7; }
+  .colL .cap b { color: #D6DEF0; font-weight: 600; }
+
+  /* ---------- phone light ---------- */
+  .phone { width: 360px; height: 748px; border-radius: 48px; padding: 8px; background: linear-gradient(160deg,#E6E9EF 0%,#B9BEC9 30%,#8A909C 100%); box-shadow: 0 30px 60px rgba(0,0,0,.55), 0 0 0 1px rgba(255,255,255,.22), inset 0 0 0 1px rgba(0,0,0,.25); }
+  .app { position: relative; width: 100%; height: 100%; border-radius: 41px; overflow: hidden; background: #F2F2F7; color: #0B0F19; }
+  .astatus { height: 44px; display: flex; align-items: flex-end; justify-content: space-between; padding: 0 24px 5px; font-size: 12px; font-weight: 650; color: #0B0F19; }
+  .astatus .right { display: flex; align-items: center; gap: 5px; }
+  .astatus .sig i { background: #0B0F19; }
+  .astatus .batt { border-color: rgba(0,0,0,.4); }
+  .astatus .batt i { background: #0B0F19; }
+  .grabber { position: absolute; top: 8px; left: 50%; transform: translateX(-50%); width: 36px; height: 5px; border-radius: 3px; background: rgba(0,0,0,.16); z-index: 6; }
+  .anav { position: relative; height: 44px; display: flex; align-items: center; justify-content: center; border-bottom: 1px solid #DDE0E6; font-size: 14px; font-weight: 650; }
+  .anav .done { position: absolute; right: 16px; color: #007AFF; font-weight: 600; }
+  .abody { padding: 16px 18px 0; }
+  .kicker { display: flex; align-items: center; gap: 5px; color: #007AFF; font-size: 11.5px; font-weight: 600; }
+  .kicker svg { width: 13px; height: 13px; }
+  .ver-title { font-size: 23px; font-weight: 700; letter-spacing: -.3px; margin-top: 8px; }
+  .ver-sub { font-size: 11.5px; color: #6B7280; margin-top: 3px; line-height: 1.6; }
+  .notes { margin-top: 16px; background: #fff; border-radius: 11px; padding: 13px 14px; box-shadow: 0 1px 0 rgba(0,0,0,.04); }
+  .notes h5 { font-size: 12px; font-weight: 650; margin-bottom: 7px; }
+  .notes p { font-size: 11.5px; color: #4B5563; line-height: 1.9; }
+  .ghlink { margin-top: 14px; font-size: 11.5px; color: #007AFF; text-align: center; }
+  .steps { margin-top: 14px; background: #fff; border-radius: 11px; padding: 12px 14px; box-shadow: 0 1px 0 rgba(0,0,0,.04); }
+  .steps h5 { font-size: 12px; font-weight: 650; margin-bottom: 8px; }
+  .step { display: flex; gap: 9px; align-items: flex-start; margin-top: 7px; }
+  .step .n { width: 17px; height: 17px; border-radius: 50%; background: #E8F7F3; color: #038B72; font-size: 9px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex: none; margin-top: 1px; }
+  .step b { display: block; font-size: 11px; font-weight: 600; color: #111827; }
+  .step span { display: block; font-size: 10px; color: #6B7280; margin-top: 1px; }
+  .inset { position: absolute; left: 0; right: 0; bottom: 0; background: rgba(242,242,247,.97); border-top: 1px solid #DDE0E6; padding: 12px 16px 22px; }
+  .dlbox { background: #fff; border-radius: 12px; padding: 12px 13px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .dlrow { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+  .dlt { font-size: 12.5px; font-weight: 650; }
+  .dls { font-size: 10.5px; color: #6B7280; font-weight: 500; }
+  .pbar { margin-top: 9px; height: 6px; border-radius: 4px; background: #E5E7EB; overflow: hidden; }
+  .pbar i { display: block; height: 100%; border-radius: 4px; background: linear-gradient(90deg,#03C9A6,#03E4BD); }
+  .dlmeta { display: flex; justify-content: space-between; margin-top: 7px; font-size: 10.5px; color: #6B7280; }
+  .dlhint { display: flex; align-items: center; gap: 5px; margin-top: 9px; padding-top: 9px; border-top: 1px solid #F0F1F4; font-size: 10.5px; color: #4B5563; }
+  .dlhint svg { width: 12px; height: 12px; color: #03A98E; }
+  .btn { display: block; width: 100%; margin-top: 10px; padding: 11px; border-radius: 12px; border: 1px solid #D1D5DB; background: transparent; color: #4B5563; font-size: 12.5px; font-weight: 600; text-align: center; }
+  .asub { font-size: 9.5px; color: #8A8F98; text-align: center; margin-top: 8px; line-height: 1.5; }
+  .ahome { position: absolute; left: 50%; bottom: 7px; transform: translateX(-50%); width: 116px; height: 4px; border-radius: 4px; background: rgba(0,0,0,.22); }
+
+  /* ---------- copy table ---------- */
+  .dot { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+  .dot.teal { background: #03E4BD; box-shadow: 0 0 7px rgba(3,228,189,.7); }
+  .dot.red { background: #FF5A50; box-shadow: 0 0 7px rgba(255,90,80,.6); }
+  .dot.gray { background: #A8B1C6; }
+  .sig { display: flex; align-items: flex-end; gap: 1.6px; height: 9px; }
+  .sig i { width: 2.4px; border-radius: 1px; }
+  .sig i:nth-child(1){height:3px;opacity:.55}.sig i:nth-child(2){height:5px;opacity:.72}.sig i:nth-child(3){height:7px;opacity:.86}.sig i:nth-child(4){height:9px}
+  .batt { width: 20px; height: 10px; border: 1.2px solid rgba(0,0,0,.4); border-radius: 3px; padding: 1.4px; }
+  .batt i { display: block; height: 100%; width: 72%; border-radius: 1.4px; }
+  .tbl { width: 100%; border-radius: 14px; overflow: hidden; border: 1px solid rgba(255,255,255,.09); }
+  .tr { display: grid; grid-template-columns: 205px 245px 1fr 105px; align-items: center; }
+  .tr.th { background: rgba(255,255,255,.045); font-size: 10px; color: #7C879F; letter-spacing: .5px; }
+  .tr.th > div { padding: 9px 14px; }
+  .tr.row { border-top: 1px solid rgba(255,255,255,.06); background: rgba(255,255,255,.02); }
+  .tr.row > div { padding: 11px 14px; font-size: 12px; }
+  .tr.row:nth-child(odd) { background: rgba(255,255,255,.032); }
+  .st { display: flex; align-items: center; gap: 7px; font-weight: 600; }
+  .st .en { font: 500 8px/1 "SF Mono", ui-monospace, Menlo, monospace; letter-spacing: .8px; color: #5F6A83; margin-left: auto; }
+  .mono { font-family: -apple-system, "PingFang SC"; font-weight: 600; color: #E9EEF9; letter-spacing: .1px; }
+  .body { color: #C9D2E4; }
+  .body .red { color: #FF7A70; font-weight: 600; }
+  .short { font-weight: 650; color: #E9EEF9; }
+  .tnote { display: flex; gap: 16px; margin-top: 10px; font-size: 10px; color: #7C879F; }
+  .tnote b { color: #B9C3D8; font-weight: 600; }
+
+  /* ---------- state machine ---------- */
+  .flow { margin-top: 18px; border-radius: 14px; border: 1px solid rgba(255,255,255,.09); background: rgba(255,255,255,.025); padding: 16px 18px 14px; }
+  .flow-h { font-size: 10px; color: #6F7A93; letter-spacing: .6px; margin-bottom: 12px; }
+  .nodes { display: flex; align-items: stretch; gap: 0; }
+  .node { width: 176px; border-radius: 10px; border: 1px solid rgba(255,255,255,.10); background: rgba(255,255,255,.03); padding: 9px 11px; }
+  .node .n1 { font-size: 11.5px; font-weight: 650; color: #E4EAF6; }
+  .node .n2 { font: 500 9px/1.5 "SF Mono", ui-monospace, Menlo, monospace; color: #7B87A1; margin-top: 3px; }
+  .node.on { border-color: rgba(3,228,189,.35); background: rgba(3,228,189,.06); }
+  .node.term { border-color: rgba(255,255,255,.16); background: rgba(255,255,255,.05); }
+  .arrow { width: 34px; display: flex; align-items: center; justify-content: center; color: #4A566F; }
+  .arrow svg { width: 18px; height: 10px; }
+  .branch { margin-top: 10px; display: flex; align-items: center; gap: 8px; font-size: 10px; color: #8B96AF; }
+  .branch .lab { font: 600 8.5px/1 "SF Mono", ui-monospace, Menlo, monospace; color: #FF9A8F; border: 1px solid rgba(255,90,80,.28); background: rgba(255,90,80,.08); padding: 4px 6px; border-radius: 4px; letter-spacing: .4px; }
+
+  /* ---------- panels ---------- */
+  .panels { display: grid; grid-template-columns: 1.1fr 1fr; gap: 16px; margin-top: 16px; }
+  .panel { border-radius: 14px; border: 1px solid rgba(255,255,255,.09); background: rgba(255,255,255,.025); padding: 14px 16px; }
+  .panel h4 { font-size: 11.5px; font-weight: 650; letter-spacing: .3px; margin-bottom: 9px; display: flex; align-items: center; gap: 7px; }
+  .panel h4 .tagx { font: 500 8px/1 "SF Mono", ui-monospace, Menlo, monospace; color: #5E6982; letter-spacing: .8px; margin-left: auto; }
+  .prow { display: flex; gap: 9px; align-items: baseline; font-size: 10.5px; color: #98A4BD; line-height: 1.8; }
+  .prow .pri { font: 700 8.5px/1 "SF Mono", ui-monospace, Menlo, monospace; color: #03E4BD; border: 1px solid rgba(3,228,189,.3); border-radius: 3px; padding: 2px 4px; flex: none; }
+  .prow b { color: #DDE5F4; font-weight: 600; }
+  .prow .k { font: 500 9px/1 "SF Mono", ui-monospace, Menlo, monospace; color: #6F7B95; }
+  .bullets li { list-style: none; font-size: 10.5px; color: #98A4BD; line-height: 1.75; display: flex; gap: 7px; }
+  .bullets li::before { content: "·"; color: #03E4BD; font-weight: 700; }
+  .bullets b { color: #DDE5F4; font-weight: 600; }
+  .avail { margin-top: 16px; border-radius: 14px; border: 1px solid rgba(255,255,255,.09); background: rgba(255,255,255,.025); padding: 13px 16px; }
+  .avail h4 { font-size: 11.5px; font-weight: 650; letter-spacing: .3px; display: flex; align-items: center; gap: 7px; }
+  .avail h4 .tagx { font: 500 8px/1 "SF Mono", ui-monospace, Menlo, monospace; color: #5E6982; letter-spacing: .8px; margin-left: auto; }
+  .chipsrow { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 9px; }
+  .chipsrow span { font-size: 9.5px; color: #9AA6BF; border: 1px solid rgba(255,255,255,.09); background: rgba(255,255,255,.025); padding: 4px 7px; border-radius: 5px; }
+  .chipsrow b { color: #DDE5F4; font-weight: 600; }
+
+  /* ---------- decisions ---------- */
+  .decide { margin-top: 26px; border-radius: 16px; border: 1px solid rgba(255,255,255,.10); background: linear-gradient(90deg, rgba(3,228,189,.07), rgba(10,132,255,.05)); padding: 18px 20px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 18px; }
+  .decide .d-h { grid-column: 1 / -1; font-size: 11.5px; font-weight: 650; color: #E4EAF6; display: flex; align-items: center; gap: 8px; margin-bottom: -4px; }
+  .decide .d-h .en { font: 500 8px/1 "SF Mono", ui-monospace, Menlo, monospace; color: #5E6982; letter-spacing: 1px; }
+  .dq { font-size: 10.5px; line-height: 1.7; color: #98A4BD; }
+  .dq b { color: #E4EAF6; font-weight: 650; display: block; margin-bottom: 3px; font-size: 11.5px; }
+  .dq .rec { color: #03E4BD; font-weight: 600; }
+  .risk { margin-top: 12px; font-size: 10px; line-height: 1.75; color: #8A96B0; display: flex; gap: 8px; align-items: flex-start; }
+  .risk .warn { font: 600 9px/1 "SF Mono", ui-monospace, Menlo, monospace; color: #FFC66D; border: 1px solid rgba(255,198,109,.3); background: rgba(255,198,109,.07); padding: 3px 5px; border-radius: 4px; flex: none; letter-spacing: .4px; }
+</style>
+</head>
+<body>
+<div class="board">
+  <div class="stack">
+
+    <header class="hdr">
+      <div class="brand">
+        <img class="appicon" src="../../../App/Assets.xcassets/AppIcon.appiconset/AppIcon.png" alt="">
+        <div>
+          <h1>CarWithin 实时通知 · 应用内与文案<span class="ver">原型 v1</span></h1>
+          <p>同一份快照 · 同一套文案 · 应用内进度页独立可用，系统表面只是增强</p>
+        </div>
+      </div>
+      <div class="meta">依据 <b>《实时通知设计规范》§4–§7</b><br>批次 <b>更新包下载 + 校验（2 步）</b> · 2026-11-30</div>
+    </header>
+
+    <section class="sec">
+      <div class="sec-h"><span class="idx">04</span><h2>应用内 · 版本更新页</h2><span class="ref">离开页面不取消批次 · 锁屏可见 · 返回后接着显示</span></div>
+      <div class="cols">
+
+        <div class="colL">
+          <div class="phone"><div class="app">
+            <div class="grabber"></div>
+            <div class="astatus">
+              <span>9:41</span>
+              <span class="right">
+                <span class="sig"><i></i><i></i><i></i><i></i></span>
+                <svg width="13" height="10" viewBox="0 0 16 12" fill="#0B0F19"><path d="M8 10.8 6.2 8.9a2.6 2.6 0 0 1 3.6 0L8 10.8Z"/><path d="M4.8 7.3 3.5 6a6.5 6.5 0 0 1 9 0l-1.3 1.3a4.7 4.7 0 0 0-6.4 0Z" opacity=".9"/><path d="M2.2 4.6 1 3.4a9.9 9.9 0 0 1 14 0l-1.2 1.2a8.2 8.2 0 0 0-11.6 0Z" opacity=".75"/></svg>
+                <span class="batt"><i></i></span>
+              </span>
+            </div>
+            <div class="anav">版本更新<span class="done">完成</span></div>
+            <div class="abody">
+              <div class="kicker"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v6.5M9.4 11.6l2.6 2.7 2.6-2.7"/></svg>发现新版本</div>
+              <div class="ver-title">CarWithin 1.0.7</div>
+              <div class="ver-sub">发布构建 19<br>当前安装 1.0.6（18）· 2026年11月30日</div>
+              <div class="notes">
+                <h5>更新说明</h5>
+                <p>· 改进仪表连接与后台稳定性<br>· 修复若干已知问题</p>
+              </div>
+              <div class="ghlink">在 GitHub 查看</div>
+              <div class="steps">
+                <h5>下载与安装</h5>
+                <div class="step"><span class="n">1</span><div><b>下载更新包</b><span>92.1 MB · 离开 App 或锁屏后继续</span></div></div>
+                <div class="step"><span class="n">2</span><div><b>自动校验 SHA-256</b><span>校验通过才会出现在下方</span></div></div>
+                <div class="step"><span class="n">3</span><div><b>分享给签名工具安装</b><span>IPA 需自行签名，本 App 不安装</span></div></div>
+              </div>
+            </div>
+            <div class="inset">
+              <div class="dlbox">
+                <div class="dlrow"><span class="dlt">正在下载更新</span><span class="dls">第 1/2 步 · 42%</span></div>
+                <div class="pbar"><i style="width:42%"></i></div>
+                <div class="dlmeta"><span>38.6 MB / 92.1 MB</span><span>校验待开始</span></div>
+                <div class="dlhint">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="3"/><path d="M10.5 18.5h3"/></svg>
+                  锁屏与灵动岛同步显示，离开后继续下载
+                </div>
+                <div class="btn">取消下载</div>
+              </div>
+            </div>
+            <div class="ahome"></div>
+          </div></div>
+          <div class="cap"><b>页面销毁 ≠ 批次作废：</b>批次归下载服务所有，退出页面或锁屏后继续；只有用户点「取消下载」才调用 <span style="font-family:'SF Mono',monospace;color:#B9C3D8">cancel()</span>，且不留总结。</div>
+        </div>
+
+        <div class="colR">
+          <div class="tbl">
+            <div class="tr th"><div>状态</div><div>标题（≤ 12 汉字）</div><div>正文（单行，含计数 + 百分比 / 结果）</div><div>折叠短文本</div></div>
+            <div class="tr row">
+              <div class="st"><span class="dot teal"></span>下载中<span class="en">RUNNING</span></div>
+              <div class="mono">正在下载更新</div>
+              <div class="body">第 1/2 步 · 42%</div>
+              <div class="short">42%</div>
+            </div>
+            <div class="tr row">
+              <div class="st"><span class="dot teal"></span>校验中<span class="en">RUNNING</span></div>
+              <div class="mono">正在校验更新包</div>
+              <div class="body">第 2/2 步 · 88%</div>
+              <div class="short">88%</div>
+            </div>
+            <div class="tr row">
+              <div class="st"><span class="dot teal"></span>完成<span class="en">COMPLETE</span></div>
+              <div class="mono">更新包已就绪</div>
+              <div class="body">2/2 步完成 · 校验通过</div>
+              <div class="short">2/2</div>
+            </div>
+            <div class="tr row">
+              <div class="st"><span class="dot red"></span>部分失败<span class="en">PARTIAL</span></div>
+              <div class="mono">更新校验失败</div>
+              <div class="body">完成 1/2 步 · <span class="red">失败 1 步</span></div>
+              <div class="short">1/2</div>
+            </div>
+            <div class="tr row">
+              <div class="st"><span class="dot gray"></span>中断<span class="en">INTERRUPTED</span></div>
+              <div class="mono">更新已中断</div>
+              <div class="body">已完成 1/2 步</div>
+              <div class="short">1/2</div>
+            </div>
+          </div>
+          <div class="tnote"><span><b>文案唯一来源</b> 原生适配层常量表，页面与锁屏共用（R-COPY-5）</span><span><b>折叠文本</b> 代码内截断至 7 字符（R-COPY-2）</span><span><b>禁止</b> 文件名 / emoji / 缩略图</span><span><b>EN</b> Downloading update · Step 1 of 2 · 42%</span></div>
+
+          <div class="flow">
+            <div class="flow-h">批次生命周期 · 分母固定为 2，percent 单调不减</div>
+            <div class="nodes">
+              <div class="node"><div class="n1">开始下载</div><div class="n2">0/2 · 0%</div></div>
+              <div class="arrow"><svg viewBox="0 0 18 10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5h15M12 1.5 15.5 5 12 8.5"/></svg></div>
+              <div class="node on"><div class="n1">下载中</div><div class="n2">0/2 · 42%</div></div>
+              <div class="arrow"><svg viewBox="0 0 18 10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5h15M12 1.5 15.5 5 12 8.5"/></svg></div>
+              <div class="node on"><div class="n1">校验中</div><div class="n2">1/2 · 88%</div></div>
+              <div class="arrow"><svg viewBox="0 0 18 10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"><path d="M1 5h15M12 1.5 15.5 5 12 8.5"/></svg></div>
+              <div class="node term"><div class="n1">终态</div><div class="n2">按优先级判定</div></div>
+            </div>
+            <div class="branch"><span class="lab">CANCEL</span>用户取消 / 批次作废 → <b style="color:#C3CCDE;font-weight:600">cancel()</b> 收起表面，不写总结；部分取消只移出未完成项，不记作失败（R-LIFE-2/3）。</div>
+          </div>
+
+          <div class="panels">
+            <div class="panel">
+              <h4>终态判定 · 优先级不可颠倒<span class="tagx">§4.2</span></h4>
+              <div class="prow"><span class="pri">1</span><div><b>中断</b> <span class="k">completed + failed &lt; total</span><br>已完成 X/2 步——有剩余项就不许说“完成”</div></div>
+              <div class="prow" style="margin-top:3px"><span class="pri">2</span><div><b>部分失败</b> <span class="k">failed &gt; 0</span><br>完成 1/2 步，失败 1 步</div></div>
+              <div class="prow" style="margin-top:3px"><span class="pri">3</span><div><b>完成</b> <span class="k">其余</span><br>2/2 步完成 · 校验通过</div></div>
+            </div>
+            <div class="panel">
+              <h4>计数与节流<span class="tagx">§3 / §5</span></h4>
+              <ul class="bullets">
+                <li><span><b>total 固定 2</b>：下载、校验；开始后不抖动、不归零</span></li>
+                <li><span><b>percent</b> = round((completed + failed + 进行中分片) / 2 × 100)</span></li>
+                <li><span><b>终态重算</b> percent，不沿用 97% 这类进行中值</span></li>
+                <li><span><b>1 秒节流</b>；开始 / 任务切换 / 终态强制上报</span></li>
+                <li><span>端口只传 4 个整数，<b>不传文案与文件名</b></span></li>
+              </ul>
+            </div>
+          </div>
+          <div class="avail">
+            <h4>可用性与降级 · 绝不阻塞下载<span class="tagx">R-IOS-1 · R-CTR-1</span></h4>
+            <div class="chipsrow">
+              <span><b>iOS 16.0</b> 无实时活动 → 仅应用内进度</span>
+              <span><b>iOS 16.1 iPhone</b> 锁屏卡 + 通知中心</span>
+              <span><b>灵动岛机型</b> 锁屏卡 + 紧凑 / 展开 / 极小</span>
+              <span><b>iPadOS 17+</b> 锁屏卡；<b>Mac Catalyst</b> 走 Noop</span>
+              <span><b>用户关闭实时活动</b> 静默放弃，不重试、不弹窗</span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <div class="decide">
+      <div class="d-h">原型待确认<span class="en">DECISIONS BEFORE IMPLEMENTATION</span></div>
+      <div class="dq"><b>① 批次粒度</b>按「下载 + 校验」两步计，<span class="rec">当前方案</span>；也可只算下载一项，但会丢掉“校验失败”的区分。</div>
+      <div class="dq"><b>② 范围</b>本次只做更新下载批次。<span class="rec">CarPlay 会话状态另案</span>——无总数，塞进实时活动会变成伪进度。</div>
+      <div class="dq"><b>③ 失败红</b>深色锁屏用 <span class="rec">#FF5A50</span> 提亮保证对比度；应用内仍用规范建议的 #DC2626。</div>
+    </div>
+
+    <div class="risk"><span class="warn">工程前置</span><span>实时活动需要新增 Widget Extension target，且在未签名 IPA + 自行签名的分发方式下，签名工具必须一并签名该扩展；否则活动会静默不可用（按 R-CTR-1 降级为仅应用内进度，主功能不受影响）。这一点需要在真机 + 你的签名流程上先验证一次，再开始实现。</span></div>
+
+  </div>
+</div>
+</body>
+</html>

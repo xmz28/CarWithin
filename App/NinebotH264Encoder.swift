@@ -10,23 +10,33 @@ struct H264EncodedFrame {
 }
 
 private final class H264CallbackBox {
-    var handler: ((Result<H264EncodedFrame, Error>) -> Void)?
+    private let lock = NSLock()
+    private var handlerStorage: ((Result<H264EncodedFrame, Error>) -> Void)?
+
+    func setHandler(_ handler: ((Result<H264EncodedFrame, Error>) -> Void)?) {
+        lock.lock(); handlerStorage = handler; lock.unlock()
+    }
+
+    func deliver(_ result: Result<H264EncodedFrame, Error>) {
+        lock.lock(); let handler = handlerStorage; lock.unlock()
+        handler?(result)
+    }
 }
 
 private let h264CompressionCallback: VTCompressionOutputCallback = { reference, _, status, infoFlags, sampleBuffer in
     guard let reference else { return }
     let box = Unmanaged<H264CallbackBox>.fromOpaque(reference).takeUnretainedValue()
     guard status == noErr else {
-        box.handler?(.failure(H264EncoderError.compression(status)))
+        box.deliver(.failure(H264EncoderError.compression(status)))
         return
     }
     // RealTime + 码率上限下，VideoToolbox 会主动丢帧并回调空 sampleBuffer，这是正常行为
     if infoFlags.contains(.frameDropped) || sampleBuffer == nil {
-        box.handler?(.failure(H264EncoderError.frameDropped))
+        box.deliver(.failure(H264EncoderError.frameDropped))
         return
     }
     guard let sampleBuffer, CMSampleBufferDataIsReady(sampleBuffer) else {
-        box.handler?(.failure(H264EncoderError.missingSampleBuffer))
+        box.deliver(.failure(H264EncoderError.missingSampleBuffer))
         return
     }
 
@@ -89,19 +99,22 @@ private let h264CompressionCallback: VTCompressionOutputCallback = { reference, 
         ) else {
             throw H264EncoderError.missingParameterSets
         }
-        box.handler?(.success(H264EncodedFrame(
+        box.deliver(.success(H264EncodedFrame(
             data: annexB,
             isKeyframe: isKeyframe,
             presentationTime: CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
         )))
     } catch {
-        box.handler?(.failure(error))
+        box.deliver(.failure(error))
     }
 }
 
 final class H264Encoder {
     private var session: VTCompressionSession?
     private let callbackBox = H264CallbackBox()
+    /// passRetained keeps the callback box alive until VT has drained all frames. Releasing it
+    /// before VTCompressionSessionCompleteFrames is a use-after-free in the output callback.
+    private var callbackReference: Unmanaged<H264CallbackBox>?
     private let fps: Int
     /// 高像素密度仪表（2048×968 的 2 倍屏）文字边缘对量化更敏感；打开后不再让编码器优先速度。
     private let prioritizeQuality: Bool
@@ -111,7 +124,9 @@ final class H264Encoder {
          output: @escaping (Result<H264EncodedFrame, Error>) -> Void) throws {
         self.fps = fps
         self.prioritizeQuality = prioritizeQuality
-        callbackBox.handler = output
+        callbackBox.setHandler(output)
+        let reference = Unmanaged.passRetained(callbackBox)
+        callbackReference = reference
 
         let attributes: [CFString: Any] = [
             kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
@@ -131,7 +146,7 @@ final class H264Encoder {
                 imageBufferAttributes: attributes as CFDictionary,
                 compressedDataAllocator: nil,
                 outputCallback: h264CompressionCallback,
-                refcon: Unmanaged.passUnretained(callbackBox).toOpaque(),
+                refcon: reference.toOpaque(),
                 compressionSessionOut: &created
             )
             return (status, created)
@@ -139,13 +154,16 @@ final class H264Encoder {
         // 不使用 kVTVideoEncoderSpecification_EnableLowLatencyRateControl：实测它把 SPS 改成
         // max_num_ref_frames=5 并带 VUI，与官方 iOS 码流（refs=1、无 VUI）不同，且手机端编码耗时没有下降
         let (status, created) = create(nil)
-        guard status == noErr, let created else { throw H264EncoderError.create(status) }
+        guard status == noErr, let created else {
+            callbackReference?.release()
+            callbackReference = nil
+            throw H264EncoderError.create(status)
+        }
         session = created
         do {
             try configure(created, bitrate: bitrate, profileLevel: profileLevel)
         } catch {
-            VTCompressionSessionInvalidate(created)
-            session = nil
+            invalidate()
             throw error
         }
     }
@@ -203,10 +221,16 @@ final class H264Encoder {
     }
 
     func invalidate() {
-        guard let session else { return }
-        VTCompressionSessionInvalidate(session)
-        self.session = nil
-        callbackBox.handler = nil
+        if let session {
+            // Drain all in-flight encode callbacks before releasing the refcon. A failed encode can
+            // leave a callback in flight; invalidating/deallocating without this is a use-after-free.
+            VTCompressionSessionCompleteFrames(session, untilPresentationTimeStamp: .invalid)
+            VTCompressionSessionInvalidate(session)
+            self.session = nil
+        }
+        callbackBox.setHandler(nil)
+        callbackReference?.release()
+        callbackReference = nil
     }
 
     private func set(_ key: CFString, value: CFTypeRef) throws {

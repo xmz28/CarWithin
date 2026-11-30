@@ -4,6 +4,8 @@ struct WiFiPreset: Codable, Equatable {
     let ssid: String
     var channel: UInt8
     var isOpen: Bool
+    /// Raw value of HeadUnitOutput. Optional so presets saved by older versions migrate cleanly.
+    var outputMode: Int? = nil
 }
 
 enum WiFiPresetStore {
@@ -32,17 +34,27 @@ enum WiFiPresetStore {
         return values.first { $0.ssid == selected } ?? values.first
     }
 
-    static func upsert(ssid: String, channel: UInt8, isOpen: Bool) {
+    static func upsert(ssid: String, channel: UInt8, isOpen: Bool, outputMode: Int? = nil) {
         var values = presets()
         if let index = values.firstIndex(where: { $0.ssid == ssid }) {
             values[index].channel = channel; values[index].isOpen = isOpen
+            if let outputMode { values[index].outputMode = outputMode }
         } else {
-            values.append(WiFiPreset(ssid: ssid, channel: channel, isOpen: isOpen))
+            values.append(WiFiPreset(ssid: ssid, channel: channel, isOpen: isOpen, outputMode: outputMode))
         }
         persist(values)
         UserDefaults.standard.set(ssid, forKey: "wifiSSID")
         UserDefaults.standard.set(Int(channel), forKey: "wifiChannel")
         UserDefaults.standard.set(ssid, forKey: selectedKey)
+    }
+
+    /// Bind an output mode to one saved network without changing the selected network.
+    static func setOutputMode(_ outputMode: Int, for ssid: String) {
+        var values = presets()
+        guard let index = values.firstIndex(where: { $0.ssid == ssid }) else { return }
+        guard values[index].outputMode != outputMode else { return }
+        values[index].outputMode = outputMode
+        persist(values)
     }
 
     static func select(_ ssid: String) {
