@@ -94,6 +94,20 @@ final class AirPlayCredentials {
         let status = SecItemAdd(item as CFDictionary, nil)
         guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
     }
+    /// Reset only AirPlay pairing material. The MFi accessory identity and app settings
+    /// use separate stores and are intentionally preserved.
+    @discardableResult
+    static func resetIdentity() -> Bool {
+        let identity: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "local.tds.carkit.airplay", kSecAttrAccount as String: "identity"]
+        let controllers: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
+            kSecAttrService as String: "local.tds.carkit.controllers"]
+        let identityStatus = SecItemDelete(identity as CFDictionary)
+        let controllersStatus = SecItemDelete(controllers as CFDictionary)
+        let identityOK = identityStatus == errSecSuccess || identityStatus == errSecItemNotFound
+        let controllersOK = controllersStatus == errSecSuccess || controllersStatus == errSecItemNotFound
+        return identityOK && controllersOK
+    }
     init() throws {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword,
             kSecAttrService as String: "local.tds.carkit.airplay", kSecAttrAccount as String: "identity"]

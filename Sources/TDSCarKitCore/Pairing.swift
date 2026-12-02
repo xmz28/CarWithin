@@ -131,9 +131,18 @@ public final class PairVerify {
                 let box = try ChaChaPoly.SealedBox(nonce: Self.nonce("PV-Msg03"), ciphertext: encrypted.dropLast(16), tag: encrypted.suffix(16))
                 let sub = try TLV8.decode(ChaChaPoly.open(box, using: encryptionKey))
                 guard let idData = sub[1], let id = String(data: idData, encoding: .utf8),
-                      let signature = sub[10], let trustedKey = lookup(id),
-                      trustedKey.isValidSignature(signature, for: peerEphemeral + idData + localEphemeral) else {
-                    throw ProtocolError.malformed("untrusted controller or invalid signature")
+                      let signature = sub[10] else {
+                    throw ProtocolError.malformed("pair-verify identity fields")
+                }
+                // A stale or missing controller record is a pairing-state mismatch, not a
+                // malformed request. Tell iOS to start pair-setup with the standard TLV error.
+                guard let trustedKey = lookup(id) else {
+                    reset()
+                    return TLV8.encode([(6, Data([2])), (7, Data([1]))])
+                }
+                guard trustedKey.isValidSignature(signature, for: peerEphemeral + idData + localEphemeral) else {
+                    reset()
+                    return TLV8.encode([(6, Data([2])), (7, Data([1]))])
                 }
                 keys = Keys(read: Self.derive(secret, salt: "Control-Salt", info: "Control-Write-Encryption-Key"),
                             write: Self.derive(secret, salt: "Control-Salt", info: "Control-Read-Encryption-Key"))
