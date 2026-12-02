@@ -88,6 +88,8 @@ final class NativeReceiver {
     var onLog: ((String) -> Void)?
     var onListening: ((UInt16) -> Void)?
     var onControlConnected: (() -> Void)?
+    /// Pair-Verify succeeded but the peer closed before MFi /auth-setup.
+    var onVerifiedNoAuth: (() -> Void)?
     var onVideo: ((Data, VideoCodec) -> Void)?
     var onAirPlayReady: ((UUID) -> Void)?
     var onVideoOutputState: ((String) -> Void)?
@@ -330,6 +332,10 @@ final class NativeReceiver {
                         DispatchQueue.main.async { [weak self] in self?.onControlConnected?() }
                         self.receive(connection, id: id, state: state, configuration: configuration, identity: identity)
                     case .failed, .cancelled:
+                        // Ignore cancellation caused by our own stop/restart after the
+                        // connection has already been removed from the active set.
+                        guard self.connections[id] === connection else { break }
+                        self.reportVerifiedNoAuthIfNeeded(state)
                         if self.usesKoveVideoLifecycle { self.closeMediaSession(id: id, state: state) }
                         else { state.media?.stop(); self.sessions.removeValue(forKey: id); self.connections.removeValue(forKey: id) }
                     default: break
@@ -489,6 +495,7 @@ final class NativeReceiver {
         let verifiedStreams = CarPlayMediaSession.VerifiedMediaStreams()
         var parser = RTSPParser()
         var authenticated = false
+        var verifiedNoAuthReported = false
         var setup: PairSetup?
         var verify: PairVerify?
         var cipher: ControlCipher?
@@ -543,8 +550,19 @@ final class NativeReceiver {
         }
     }
     private func finishReceive(_ connection: NWConnection, id: UUID, state: SessionState) {
+        reportVerifiedNoAuthIfNeeded(state)
         if usesKoveVideoLifecycle { closeMediaSession(id: id, state: state); connection.cancel() }
-        else { connection.cancel(); connections.removeValue(forKey: id) }
+        else {
+            connection.cancel()
+            connections.removeValue(forKey: id)
+            sessions.removeValue(forKey: id)
+        }
+    }
+    private func reportVerifiedNoAuthIfNeeded(_ state: SessionState) {
+        guard state.cipher != nil, !state.authenticated, !state.verifiedNoAuthReported else { return }
+        state.verifiedNoAuthReported = true
+        log(CWL("控制连接在 Pair-Verify 成功后、/auth-setup 前关闭；准备更新 AirPlay 配对身份"))
+        DispatchQueue.main.async { [weak self] in self?.onVerifiedNoAuth?() }
     }
     private func closeMediaSession(id: UUID, state: SessionState) {
         // Stop on the actual terminal receive event, even if NWConnection's later

@@ -476,6 +476,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var displayedVideo = false
     private var identity: AccessoryIdentity?
     private var running = false
+    /// Rotate AirPlay pi/pk once if Pair-Verify completes but MFi auth never starts.
+    private var rotateAirPlayIdentityOnNextStart = false
+    private var identityRotatedForAuth = false
     private var checkingForUpdates = false
     private var updateCheckTask: Task<Void, Never>?
     private var updateTimer: Timer?
@@ -934,6 +937,29 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             self?.hideFullscreen()
         }
         receiver.onFailure = { [weak self] in self?.stop() }
+        receiver.onVerifiedNoAuth = { [weak self] in
+            guard let self, self.running, self.modeControl.selectedSegmentIndex == 1 else { return }
+            guard !self.identityRotatedForAuth else {
+                self.log(CWL("AirPlay 身份已自动轮换一次，但 iPhone 仍在 /auth-setup 前关闭连接；请手动停止后重新启动 CarPlay"))
+                self.statusLabel.text = CWL("授权前连接仍被关闭，请手动停止并重新启动 CarPlay")
+                return
+            }
+            self.identityRotatedForAuth = true
+            self.rotateAirPlayIdentityOnNextStart = true
+            self.log(CWL("检测到 Pair-Verify 后未进入 /auth-setup；下一轮将更换 AirPlay pi/pk 并清除旧控制端配对"))
+            self.restartingAutomatically = true
+            self.stop()
+            self.statusLabel.text = CWL("正在更新 AirPlay 配对身份并重试…")
+            DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) { [weak self] in
+                guard let self else { return }
+                guard !self.running else {
+                    self.restartingAutomatically = false
+                    return
+                }
+                self.toggleReceiver()
+                self.restartingAutomatically = false
+            }
+        }
         bluetooth.onFailure = { [weak self] message in
             self?.stop()
             self?.statusLabel.text = message
@@ -1761,7 +1787,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     }
     @objc private func toggleReceiver() {
         if running || waitingForNetwork { stop(); return }
-        if !restartingAutomatically { networkRestartCount = 0 }
+        if !restartingAutomatically {
+            networkRestartCount = 0
+            identityRotatedForAuth = false
+            rotateAirPlayIdentityOnNextStart = false
+        }
         clearStartupHint()
         updateCheckTask?.cancel()
         view.endEditing(true)
@@ -1861,6 +1891,13 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                 var live = config; live.port = port
                 self.controlBrowser.start()
                 self.sameDevice.start(configuration: live, identity: identity)
+            }
+            let rotatingAirPlayIdentity = rotateAirPlayIdentityOnNextStart
+            rotateAirPlayIdentityOnNextStart = false
+            if rotatingAirPlayIdentity {
+                let reset = AirPlayCredentials.resetIdentity()
+                log(CWL("本轮更换 AirPlay 接收端身份（pi/pk）：{1}",
+                    [reset ? CWL("身份和旧控制端配对记录已重置") : CWL("重置失败，将沿用旧身份和配对记录")]))
             }
             prepareExternalOutput(configuration: config)
             receiver.start(configuration: config, identity: identity, preferredViewer: primaryViewer)
