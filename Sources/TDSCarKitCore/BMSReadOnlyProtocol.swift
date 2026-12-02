@@ -25,6 +25,11 @@ public final class BMSReadOnlyProtocol {
     public let family: BMSFamily
     public internal(set) var error: String?
     var ant = ANTBMSProtocol()
+    private static let antRequests = [ANTBMSProtocol.realtimeRequest, ANTBMSProtocol.model2021Request, LegacyANTStatus.request]
+    private var antRequestIndex = 0
+    private var antRequest: Data { Self.antRequests[antRequestIndex] }
+    private var legacyANT = LegacyANTStatus()
+    private var antConsecutiveTimeouts = 0
     private var dl: BMSDLSession?
     var buffer: [UInt8] = []
     var pending: Int?
@@ -104,9 +109,20 @@ public final class BMSReadOnlyProtocol {
     func timedOut(_ now: Double) {
         guard let command = pending, now - sentAt >= 3,
               !(family == .yanyang && !buffer.isEmpty && now - lastFragment < 3 && now - sentAt < 10) else { return }
+        if family == .ant, ant.bufferedByteCount > 0 || legacyANT.hasPartialFrame,
+           now - lastFragment < 1, now - sentAt < 4 { return }
         pending = nil; buffer.removeAll()
         error = "\(family.shortName) 读取超时"
         switch family {
+        case .ant:
+            // Retry once for a lost notification before trying another status read.
+            antConsecutiveTimeouts += 1
+            ant = ANTBMSProtocol()
+            legacyANT = LegacyANTStatus()
+            if antConsecutiveTimeouts >= 2 {
+                antRequestIndex = (antRequestIndex + 1) % Self.antRequests.count
+                antConsecutiveTimeouts = 0
+            }
         case .yanyang:
             if yyLayout == 0 {
                 if command == 63 { yyProbe += 1 }
@@ -134,7 +150,7 @@ public final class BMSReadOnlyProtocol {
         let bytes: [UInt8]; let command: Int
         switch family {
         case .ant:
-            bytes = Array(ANTBMSProtocol.realtimeRequest); command = 1
+            bytes = Array(antRequest); command = 1
         case .jbd:
             if (1...4).contains(authStage) {
                 command = [0, 0x15, 0x15, 0x17, 0x18][authStage]
@@ -187,7 +203,7 @@ public final class BMSReadOnlyProtocol {
         switch family {
         case .xiaoha: return false
         case .dl: return BMSDLSession.permitsHandshake(data)
-        case .ant: return data == ANTBMSProtocol.realtimeRequest
+        case .ant: return antRequests.contains(data)
         case .jbd:
             if b.count == 7, b[0] == 0xdd, b[1] == 0xa5, (3...5).contains(b[2]) {
                 return b == [0xdd,0xa5,b[2],0,0xff,UInt8(truncatingIfNeeded: -Int(b[2])),0x77]
@@ -217,8 +233,9 @@ public final class BMSReadOnlyProtocol {
             let result = dl.append(data, now: now); error = dl.error; halted = dl.halted; return result
         }
         if family == .ant {
-            let result = ant.append(data)
-            if !result.isEmpty { pending = nil; error = nil }
+            if !data.isEmpty { lastFragment = now }
+            let result = antRequest == LegacyANTStatus.request ? legacyANT.append(data) : ant.append(data)
+            if !result.isEmpty { pending = nil; error = nil; antConsecutiveTimeouts = 0 }
             return result
         }
         timedOut(now)

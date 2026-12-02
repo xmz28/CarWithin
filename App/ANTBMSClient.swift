@@ -393,7 +393,13 @@ final class ANTBMSClient: NSObject, CBCentralManagerDelegate, CBPeripheralDelega
             if now-queuedAt>8{failConnection("BMS 发送超时");return}
         }
         if let channelAt {
-            let firstTimeout=selectedFamily == .yanyang ? 30.0:selectedFamily == .jbd ? 25.0:12.0
+            let firstTimeout: Double
+            switch selectedFamily {
+            case .ant: firstTimeout = 26 // Three status queries, two attempts each, up to four seconds per attempt.
+            case .yanyang: firstTimeout = 30
+            case .jbd: firstTimeout = 25
+            default: firstTimeout = 12
+            }
             if now-(lastValidAt ?? channelAt)>(lastValidAt == nil ? firstTimeout:12){
                 if let error=parser.error{onLog?(error)}
                 nextChannel();return

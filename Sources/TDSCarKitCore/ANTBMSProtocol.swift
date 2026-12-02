@@ -119,6 +119,9 @@ public struct ANTBMSSample: Equatable {
 /// MOS switching commands are exposed. CRC covers address through payload.
 public struct ANTBMSProtocol {
     public static let realtimeRequest = Data([0x7e, 0xa1, 0x01, 0, 0, 0xf5, 0x58, 0x62, 0xaa, 0x55])
+    // Same status register, shorter read documented in syssi/esphome-ant-bms
+    // (docs/pdus/model2021-req-7ea1010000be1855aa55.txt).
+    static let model2021Request = Data([0x7e, 0xa1, 0x01, 0, 0, 0xbe, 0x18, 0x55, 0xaa, 0x55])
     public static let maximumBufferedBytes = 4096
     private var bytes: [UInt8] = []
     public var bufferedByteCount: Int { bytes.count }

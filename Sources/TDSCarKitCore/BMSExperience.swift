@@ -97,3 +97,24 @@ public struct BMSCellSummary: Equatable {
         validCount = valid.count; minimum = valid.min(); maximum = valid.max()
     }
 }
+
+extension ANTBMSReading {
+    var cellVoltageRows: String {
+        Self.sensorRows(cells, prefix: "C", format: "%.3f V")
+    }
+
+    var probeTemperatureRows: String {
+        Self.sensorRows(temperatures, prefix: "T", format: "%.1f °C")
+    }
+
+    private static func sensorRows(_ values: [Double?], prefix: String, format: String) -> String {
+        guard !values.isEmpty else { return CWL("未提供") }
+        let slots = values.enumerated().map { index, value in
+            let number = value.map { String(format: format, $0) } ?? "—"
+            return String(format: "%@%02d", prefix, index + 1) + "  " + number
+        }
+        return stride(from: 0, to: slots.count, by: 2).map { start in
+            slots[start..<min(start + 2, slots.count)].joined(separator: "     ")
+        }.joined(separator: "\n")
+    }
+}

@@ -2,7 +2,7 @@
 
 [English](README.en.md) · **简体中文**
 
-[![Platform: iOS 16.0+](https://img.shields.io/badge/iOS-16.0%2B-blue)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/tag/v1.0.8)
+[![Source build: iOS 15.0+](https://img.shields.io/badge/iOS-15.0%2B-blue)](#下载与安装) [![Status: released](https://img.shields.io/badge/status-released-brightgreen)](#快速开始) [![Release](https://img.shields.io/github/v/release/xmz28/CarWithin?label=release)](https://github.com/xmz28/CarWithin/releases/tag/v1.0.8)
 
 CarWithin 在同一台 iPhone 上启动、显示和触控本机 CarPlay。你可以直接在 iPhone 上用导航、音乐等 CarPlay 应用，也可以把画面送到同一局域网的车机浏览器、平板、电脑或另一台手机。浏览器接收支持触控回传。
 
@@ -14,7 +14,7 @@ CarWithin 在同一台 iPhone 上启动、显示和触控本机 CarPlay。你可
 
 - [从 GitHub Releases 下载](https://github.com/xmz28/CarWithin/releases/tag/v1.0.8)。当前版本为 **1.0.8（构建 20）**。
 - 下载 `CarWithin-1.0.8-unsigned.ipa`，用支持 IPA 的侧载工具按自己的签名方式签名并安装。按设备提示完成开发者信任或开启开发者模式。
-- 最低安装目标为 iOS/iPadOS 16.0，arm64；iOS 15 不支持安装。安装目标降低不等于所有旧系统均已实测，iOS 16.x 的本机 CarPlay、声音和后台行为仍需对应设备验证。实际可用性取决于设备、系统版本和签名方式。CarWithin 使用 iOS 私有接口，系统升级后可能需要重新验证。
+- 本分支源码支持以 iOS/iPadOS 15.0 为最低部署目标（arm64）。已发布的 1.0.8 需要 16.0。在 iOS 15 上可在设置中粘贴仪表二维码原文，使用相机扫码需要 iOS 16 及兼容设备。iOS 15 和 16.x 的本机 CarPlay、声音及后台运行仍需真机验证。CarWithin 使用 iOS 私有接口，实际可用性取决于设备、系统版本和签名方式。
 
 ### Android
 
@@ -173,6 +173,8 @@ iPhone 加入仪表 Wi-Fi，选择同名 Wi-Fi 预设，在「当前输出」选
 iPhone 加入仪表 Wi-Fi，在「当前输出」选择对应春风尺寸，开启仪表投屏，再启动 CarPlay。仪表地址在「输出设置」填写；留空会尝试同网段 `.1`，它不一定是真实网关，连接失败时填写实际仪表 IP。春风使用独立 PXC 会话（TCP 10920/10921/10922，10930 探测），画面尺寸按仪表协商并对齐。声音和操作留在 iPhone 或其蓝牙设备。维护者暂无春风仪表，本版连接、出画和后台行为仍需对应设备实测。
 
 ### 蚂蚁 ANT BMS 电池卡片
+
+本分支支持新版 ANT 蓝牙实时帧（两种读取长度）及旧版 140 字节实时帧。「电池详情」可查看逐串电压和温度探头，缺失位置保留原编号。标为「550A」的保护板需按硬件与固件版本确认兼容性。
 
 在「设置 → 电池与 BMS」开启读取并明确选择蓝牙设备。此功能默认关闭，只查询实时数据，不修改电池参数。可显示电量、总压、电流、功率、温度和单体压差，并调整卡片位置、大小、透明度和字段。超过五秒无新有效读数时不再显示旧数据。
 

@@ -44,6 +44,9 @@ final class ANTBMSController: NSObject {
     private let bmsCardPreviewStatus = StatusLabel()
     private let bmsStatus = StatusLabel()
     private let bmsDetails = StatusLabel()
+    private let bmsCellVoltages = StatusLabel()
+    private let bmsProbeTemperatures = StatusLabel()
+    private var displayedSensorUptime: TimeInterval?
     private let bmsLiveSummary = BMSLiveSummaryView()
     private var bmsDeviceList: [UUID] = []
 
@@ -128,6 +131,12 @@ final class ANTBMSController: NSObject {
         }
         bmsDetails.numberOfLines = 0
         bmsDetails.font = .monospacedDigitSystemFont(ofSize: 14, weight: .regular)
+        for label in [bmsCellVoltages, bmsProbeTemperatures] {
+            label.numberOfLines = 0
+            label.font = UIFontMetrics(forTextStyle: .body).scaledFont(for: .monospacedDigitSystemFont(ofSize: 16, weight: .regular))
+            label.adjustsFontForContentSizeCategory = true
+            label.text = "—"
+        }
         bmsOverlay.onImage = { [weak self] image, configuration in
             self?.onImage?(image, configuration)
         }
@@ -193,6 +202,12 @@ final class ANTBMSController: NSObject {
 
     private func refreshBMS() {
         let reading = bmsClient.freshReading
+        let sensorUptime = reading == nil ? nil : bmsClient.sample?.uptime
+        if sensorUptime != displayedSensorUptime {
+            displayedSensorUptime = sensorUptime
+            bmsCellVoltages.text = reading?.cellVoltageRows ?? "—"
+            bmsProbeTemperatures.text = reading?.probeTemperatureRows ?? "—"
+        }
         bmsPositionStatus.text = bmsCardConfiguration.customAnchor.map {
             String(format: "自定义位置 · 横向 %.0f%% · 纵向 %.0f%%", $0.x * 100, $0.y * 100)
         } ?? bmsCardConfiguration.position.title
@@ -247,7 +262,7 @@ final class ANTBMSController: NSObject {
         }
     }
     func settingsPage() -> SettingsPageController {
-        let root = page("电池与 BMS") { [unowned self] in
+        let root = page(CWL("电池与 BMS")) { [unowned self] in
             [SettingsSection(CWL("电池与保护板"), [
                 .control("读取并显示 BMS", self.bmsEnabledSwitch),
                 .note(self.bmsStatus),
@@ -266,9 +281,11 @@ final class ANTBMSController: NSObject {
                     "\(self.bmsCardConfiguration.fields.count) 项 · \(self.bmsCardConfiguration.size.title)号"
                 }) { [unowned self] in self.bmsCardPage() },
                 .page("本次统计与记录", icon: ("chart.xyaxis.line", .systemGreen)) { [unowned self] in self.bmsStatisticsPage() },
-                .page("电池详情", icon: ("list.bullet.rectangle", .systemGray)) { [unowned self] in
-                    self.page("电池详情") { [unowned self] in
-                        [SettingsSection("实时参数", footer: "仅显示所选协议已返回的字段。蚂蚁、蓝宝和陆行保留原厂电流符号；其他适配器以放电为正。", [.note(self.bmsDetails)])]
+                .page(CWL("电池详情"), icon: ("list.bullet.rectangle", .systemGray)) { [unowned self] in
+                    self.page(CWL("电池详情")) { [unowned self] in
+                        [SettingsSection(CWL("逐串电压"), [.view(self.bmsCellVoltages)]),
+                         SettingsSection(CWL("温度探头"), [.view(self.bmsProbeTemperatures)]),
+                         SettingsSection("实时参数", footer: "仅显示所选协议已返回的字段。蚂蚁、蓝宝和陆行保留原厂电流符号；其他适配器以放电为正。", [.note(self.bmsDetails)])]
                     }
                 }
             ])]

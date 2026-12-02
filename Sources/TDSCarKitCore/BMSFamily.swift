@@ -58,7 +58,7 @@ public enum BMSFamily: String, CaseIterable, Codable {
     public var supportsGATT: Bool { self != .xiaoha }
     public var supportDescription: String {
         switch self {
-        case .ant: return CWL("只读实时帧；沿用已验证的 ANT 通道。")
+        case .ant: return CWL("自动尝试新版及旧版 ANT 蓝牙实时协议。550A 为电流规格，兼容性取决于保护板型号和固件。")
         case .yanyang: return CWL("B 代与旧 A 基础布局；旧 A 的电流方向和 SOC 未确认，隐藏相关值。")
         case .jikong: return CWL("JK02 24S / 32S；JK04 仅单体、总压和均衡，不提供电流或 SOC。")
         case .lanbao: return CWL("FA50 双表及中继信息；没有逐串网格、MOS 或 SOH。匹配码可在本机配置。")

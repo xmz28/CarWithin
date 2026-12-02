@@ -45,6 +45,91 @@
         }
       }
     },
+    "电池与 BMS": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery & BMS"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电池与 BMS"
+          }
+        }
+      }
+    },
+    "电池详情": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Battery Details"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "电池详情"
+          }
+        }
+      }
+    },
+    "逐串电压": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Cell Voltages"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "逐串电压"
+          }
+        }
+      }
+    },
+    "温度探头": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Temperature Probes"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "温度探头"
+          }
+        }
+      }
+    },
+    "自动尝试新版及旧版 ANT 蓝牙实时协议。550A 为电流规格，兼容性取决于保护板型号和固件。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Automatically tries modern and legacy ANT Bluetooth status reads. The 550 A rating describes current capacity. Compatibility depends on the board model and firmware."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "自动尝试新版及旧版 ANT 蓝牙实时协议。550A 为电流规格，兼容性取决于保护板型号和固件。"
+          }
+        }
+      }
+    },
     "仪表已连接，等待编码器输出…": {
       "extractionState": "manual",
       "localizations": {

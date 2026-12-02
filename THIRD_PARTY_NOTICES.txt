@@ -1,3 +1,8 @@
+ANT telemetry protocol references and sample data used in the tests:
+syssi/esphome-ant-bms, revision e073e50cf098070ca6f83ddb8a36d088d6361d91
+https://github.com/syssi/esphome-ant-bms/tree/e073e50cf098070ca6f83ddb8a36d088d6361d91/docs/pdus
+License for the upstream fixtures: LICENSES/esphome-ant-bms-Apache-2.0.txt.
+
 MFiSAP.swift and Pairing.swift adapt the accessory authentication message layout and cryptographic
 construction from PlayPort's MfiSapAuthSetup.kt, PairVerify.kt and ControlCipher.kt, originating in DiPlay/xcertplay:
 https://github.com/youcci/playport
