@@ -126,11 +126,23 @@ class ProjectionService : Service() {
         settings.edit().putInt("fps", fps).apply()
     }
 
-    internal fun startCarLife(withInstrument: Boolean = false, canReconnect: Boolean = false) {
+    internal fun startCarLife(withInstrument: Boolean = false, canReconnect: Boolean = false, fallbackSource: Boolean = false) {
         if (source != null) return
         if (state.value.testPattern) stopOutput()
         keepRunning()
-        val session = CarLifeSession(state.value.fps)
+        val isPxc = state.value.model.profile.transport() == StreamProfile.Transport.PXC
+        var sourceWidth = InstrumentOutput.WIDTH
+        var sourceHeight = InstrumentOutput.HEIGHT
+        if (isPxc && !fallbackSource) {
+            // The CarLife source only has to match the canvas the dashboard negotiates
+            // (800x480 in practice); asking for more just makes CarLife encode slower.
+            sourceWidth = PxcSettings.sourceWidth(this)
+            sourceHeight = PxcSettings.sourceHeight(this)
+            val request = "PXC_SOURCE_REQ requested=${sourceWidth}x${sourceHeight} fallback=$fallbackSource"
+            record(request)
+            VogeDiagLogger.get(this).log("INFO", "PXC_SOURCE_REQ", request)
+        }
+        val session = CarLifeSession(state.value.fps, sourceWidth, sourceHeight)
         source = session
         autoOutput = withInstrument
         session.attach(previewSurface)
@@ -139,6 +151,15 @@ class ProjectionService : Service() {
         if (autoOutput) prepareInstrument(canReconnect)
         main.postDelayed({
             if (source === session && !session.hasPicture) {
+                if (!fallbackSource && sourceWidth != InstrumentOutput.WIDTH) {
+                    // The head unit refused the bigger canvas; go back to the known 848x480.
+                    val resume = autoOutput
+                    record("CarLife 无首帧，回退到 ${InstrumentOutput.WIDTH}×${InstrumentOutput.HEIGHT} 源分辨率重连")
+                    VogeDiagLogger.get(this).log("WARN", "PXC_SOURCE_FALLBACK", "requested=${sourceWidth}x${sourceHeight} fallback=${InstrumentOutput.WIDTH}x${InstrumentOutput.HEIGHT}")
+                    finishSource(session, "回退源分辨率重连")
+                    startCarLife(resume, canReconnect, fallbackSource = true)
+                    return@postDelayed
+                }
                 receiver.execute { session.link.requestKeyframe() }
             }
         }, 50_000)
@@ -150,11 +171,15 @@ class ProjectionService : Service() {
     }
 
     private fun prepareInstrument(canReconnect: Boolean) {
+        val model = state.value.model
+        if (model.profile.transport() == StreamProfile.Transport.PXC) {
+            startOutput(false)
+            return
+        }
         if (route != null) {
             startOutput(false)
             return
         }
-        val model = state.value.model
         val key = model.name
         val name = settings.getString("target_name_" + key, null)
         val mac = settings.getString("target_mac_" + key, null)
@@ -191,12 +216,14 @@ class ProjectionService : Service() {
     }
 
     internal fun startOutput(testPattern: Boolean) {
-        val target = route ?: return
+        val settings = state.value
+        val model = settings.model
+        val isPxc = model.profile.transport() == StreamProfile.Transport.PXC
+        val target = route
+        if (!isPxc && target == null) return
         if ((!testPattern && source == null) || output != null) return
         keepRunning()
         lateinit var session: InstrumentOutput
-        val settings = state.value
-        val model = settings.model
         val profile = if (model == InstrumentModel.NINEBOT_FIVE) {
             StreamProfile(model.profile.width(), model.profile.height(), settings.fps,
                 model.profile.bitrate(), 0, StreamProfile.Scale.FIT)
@@ -275,6 +302,12 @@ class ProjectionService : Service() {
         mutableState.update { it.copy(logs = (listOf(message) + it.logs).take(30)) }
     }
 
+    /** 写诊断日志：logcat + VogeDiagLogger（可从任意线程调用）。 */
+    private fun diag(level: String, event: String, detail: String) {
+        android.util.Log.i("CarWithin", "$event | $detail")
+        VogeDiagLogger.get(this).log(level, event, detail)
+    }
+
     private fun keepRunning() {
         if (foreground) return
         startService(Intent(this, ProjectionService::class.java))
@@ -313,24 +346,79 @@ class ProjectionService : Service() {
         super.onDestroy()
     }
 
-    private inner class CarLifeSession(fps: Int) : CarLifeLink.Callback, H264Decoder.Listener {
-        val link = CarLifeLink(this, InstrumentOutput.WIDTH, InstrumentOutput.HEIGHT, fps)
+    private inner class CarLifeSession(fps: Int, sourceWidth: Int, sourceHeight: Int) : CarLifeLink.Callback, H264Decoder.Listener {
+        val link = CarLifeLink(this, sourceWidth, sourceHeight, fps)
         private val surfaceDecoder = SurfaceAvcDecoder(main)
         private var instrumentDecoder: H264Decoder? = null
         private var instrumentWaitingForKey = false
         private var sps: ByteArray? = null
         private var pps: ByteArray? = null
         private var received = 0L
+        private var decodedCount = 0L
+        private var decodeTimeMsTotal = 0.0
         private var lastReceived = 0L
         private var lastRendered = 0L
         private var lastRequested = 0L
+        private var statsLastReceived = 0L
+        private var statsLastRendered = 0L
+        private var statsLastDecoded = 0L
+        private var statsLastDecodeMs = 0.0
         private var width = InstrumentOutput.WIDTH
         private var height = InstrumentOutput.HEIGHT
         private var lastPts = 0L
         private var lastReport = 0L
+        private var lastStatsReport = 0L
         private var closed = false
         @Volatile var hasPicture = false
             private set
+
+        /** v15: CarLife 音频取证与本机播放。 */
+        private val audioRx = CarLifeAudioRx()
+        private var audioPlayer: CarLifeAudioPlayer? = null
+        private var audioNoneLogged = false
+        private var audioWatchScheduled = false
+
+        init {
+            val audioConfig = CarLifeAudioSettings.read(this@ProjectionService)
+            val player = CarLifeAudioPlayer(this@ProjectionService, audioConfig) { level, event, detail ->
+                diag(level, event, detail)
+            }
+            audioPlayer = player
+            player.start()
+            link.setAudioListener { channel, messageId, payload, raw, decrypted, timestamp ->
+                onAudioPacket(channel, messageId, payload, raw, decrypted, timestamp)
+            }
+        }
+
+        /** 音频帧：先投给播放器，再按采样策略记一行 PXC_AUDIO_RX。 */
+        private fun onAudioPacket(
+            channel: String,
+            messageId: Int,
+            payload: ByteArray,
+            raw: ByteArray,
+            decrypted: Boolean,
+            timestamp: Int,
+        ) {
+            audioPlayer?.submit(payload)
+            val line = audioRx.onPacket(channel, messageId, payload, raw, decrypted, timestamp) ?: return
+            diag("INFO", "PXC_AUDIO_RX", line)
+        }
+
+        /** 首帧之后仍收不到任何音频帧时，写一行 PXC_AUDIO_NONE。 */
+        private fun scheduleAudioWatch() {
+            if (audioWatchScheduled) return
+            audioWatchScheduled = true
+            main.postDelayed({
+                if (closed || audioRx.totalFrames > 0L) return@postDelayed
+                audioNoneLogged = true
+                diag(
+                    "WARN",
+                    "PXC_AUDIO_NONE",
+                    "no MEDIA/TTS/VR frame within ${AUDIO_NONE_TIMEOUT_MS}ms after first video frame " +
+                        "channels=0 note=needs-capability-negotiation",
+                )
+            }, AUDIO_NONE_TIMEOUT_MS)
+        }
 
         override fun onState(message: String) = dispatch {
             mutableState.update { it.copy(source = message) }
@@ -352,6 +440,7 @@ class ProjectionService : Service() {
         @Synchronized
         override fun onVideoFrame(data: ByteArray, timestampSec: Long) {
             if (closed) return
+            val decodeStart = SystemClock.elapsedRealtime()
             try {
                 val bytes = Avc.annexB(data)
                 lastPts = maxOf(lastPts + 1, SystemClock.elapsedRealtimeNanos() / 1000)
@@ -362,9 +451,12 @@ class ProjectionService : Service() {
                 if (key && sps != null && pps != null && !hasPicture) {
                     hasPicture = true
                     dispatch { record("CarLife 已接收首个完整关键帧") }
+                    scheduleAudioWatch()
                 }
                 surfaceDecoder.feed(bytes, key, sps, pps, lastPts, width, height)
                 feedInstrument(bytes, key)
+                decodedCount++
+                decodeTimeMsTotal += (SystemClock.elapsedRealtime() - decodeStart).toDouble()
                 report()
             } catch (error: Exception) {
                 dispatch { finishSource(this, "CarLife 视频格式异常 · " + error.message) }
@@ -439,6 +531,51 @@ class ProjectionService : Service() {
                 lastRequested = now
                 receiver.execute { requestFrame() }
             }
+            reportStats(now, actualWidth, actualHeight)
+        }
+
+        /**
+         * v13: one line every 5 s so the next real-car run can tell "CarLife sends too few
+         * frames" (received low) apart from "our decode is too slow" (decodeMsAvg high).
+         */
+        private fun reportStats(now: Long, actualWidth: Int, actualHeight: Int) {
+            if (lastStatsReport == 0L) {
+                lastStatsReport = now
+                statsLastReceived = received
+                statsLastRendered = surfaceDecoder.framesRendered
+                statsLastDecoded = decodedCount
+                statsLastDecodeMs = decodeTimeMsTotal
+                return
+            }
+            val duration = now - lastStatsReport
+            if (duration < STATS_INTERVAL_MS) return
+            val rendered = surfaceDecoder.framesRendered
+            val receivedFps = (received - statsLastReceived) * 1000.0 / duration
+            val renderedFps = (rendered - statsLastRendered) * 1000.0 / duration
+            val decodedFps = (decodedCount - statsLastDecoded) * 1000.0 / duration
+            val decodeMsAvg = if (decodedCount > statsLastDecoded) {
+                (decodeTimeMsTotal - statsLastDecodeMs) / (decodedCount - statsLastDecoded)
+            } else {
+                0.0
+            }
+            val line = String.format(
+                java.util.Locale.ROOT,
+                "PXC_CARLIVE_STATS received=%.1f decoded=%.1f renderedFps=%.1f sourceFps=%d width=%d height=%d decodeMsAvg=%.2f",
+                receivedFps,
+                decodedFps,
+                renderedFps,
+                state.value.fps,
+                actualWidth,
+                actualHeight,
+                decodeMsAvg,
+            )
+            lastStatsReport = now
+            statsLastReceived = received
+            statsLastRendered = rendered
+            statsLastDecoded = decodedCount
+            statsLastDecodeMs = decodeTimeMsTotal
+            android.util.Log.i("CarWithinPreview", line)
+            VogeDiagLogger.get(this@ProjectionService).log("INFO", "PXC_CARLIVE_STATS", line)
         }
 
         private fun dispatch(block: () -> Unit) {
@@ -449,6 +586,19 @@ class ProjectionService : Service() {
         fun close() {
             closed = true
             link.stop()
+            audioPlayer?.stop()
+            audioPlayer = null
+            if (audioRx.totalFrames > 0L) {
+                diag("INFO", "PXC_AUDIO_PLAY", "session closed summary=${audioRx.summary()}")
+            } else if (!audioNoneLogged) {
+                audioNoneLogged = true
+                diag(
+                    "WARN",
+                    "PXC_AUDIO_NONE",
+                    "session closed without any MEDIA/TTS/VR frame summary=${audioRx.summary()} " +
+                        "note=needs-capability-negotiation",
+                )
+            }
             surfaceDecoder.closeCodec()
             instrumentDecoder?.release()
             instrumentDecoder = null
@@ -459,5 +609,10 @@ class ProjectionService : Service() {
     companion object {
         private const val CHANNEL = "projection"
         private const val STOP = "com.example.carwithin.STOP_PROJECTION"
+        /** v13: how often the CarLife throughput line is emitted. */
+        private const val STATS_INTERVAL_MS = 5_000L
+
+        /** v15: 首帧之后等这么久还没有音频帧，就写 PXC_AUDIO_NONE。 */
+        private const val AUDIO_NONE_TIMEOUT_MS = 15_000L
     }
 }
