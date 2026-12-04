@@ -4,11 +4,11 @@ import XCTest
 final class AccessoryMessagesTests: XCTestCase {
     func testWirelessSessionFieldsPreserveSSID() throws {
         let wifi = try AccessoryMessages.WiFi(ssid: "Test Network", password: "test-passphrase", channel: 44)
-        let message = try AccessoryMessages.startSession(address: "10.0.2.126", port: 7000, deviceID: "02:03:04:05:06:07", field4Value: String(repeating: "a", count: 64), wifi: wifi)
+        let message = try AccessoryMessages.startSession(address: "10.0.2.126", port: 7000, deviceID: "02:03:04:05:06:07", wifi: wifi)
         let decoded = try IAP2Message.parse(message.encoded())
         XCTAssertEqual(decoded.parameters.map(\.id), [1, 2, 3, 4, 5])
         XCTAssertNil(decoded.parameters.first { $0.id == 0 }, "Wireless sessions must not include a wired address group")
-        XCTAssertEqual(decoded.parameters.first { $0.id == 4 }?.value, Data((String(repeating: "a", count: 64) + "\0").utf8))
+        XCTAssertEqual(decoded.parameters.first { $0.id == 4 }?.value, Data([0]), "CarPlayStartSession field4 must be empty")
         let wireless = try IAP2Parameter.parse(XCTUnwrap(decoded.parameters.first { $0.id == 1 }).value)
         XCTAssertEqual(wireless, [
             .init(id: 0, value: Data("Test Network\0".utf8)),
@@ -17,11 +17,10 @@ final class AccessoryMessagesTests: XCTestCase {
             .init(id: 3, value: Data("10.0.2.126\0".utf8)),
             .init(id: 4, value: Data([2]))])
     }
-    func testPairingIdentifierCanBeUsedAsSessionField4() throws {
-        let identifier = "7E4A0B4D-4E67-4D5A-9B8C-123456789ABC"
+    func testSessionField4DefaultsToEmpty() throws {
         let message = try AccessoryMessages.startSession(address: "10.0.2.126", port: 7000, deviceID: "02:03:04:05:06:07",
-            field4Value: identifier, wifi: .init(ssid: "Test", password: "test-passphrase"))
-        XCTAssertEqual(message.parameters.first { $0.id == 4 }?.value, Data((identifier + "\0").utf8))
+            wifi: .init(ssid: "Test", password: "test-passphrase"))
+        XCTAssertEqual(message.parameters.first { $0.id == 4 }?.value, Data([0]))
     }
     func testOpenNetworkAndInvalidCredentials() throws {
         let message = try AccessoryMessages.startSession(address: "10.0.2.126", port: 7000, deviceID: "02:03:04:05:06:07", field4Value: String(repeating: "a", count: 64),

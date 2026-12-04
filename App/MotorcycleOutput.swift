@@ -157,9 +157,23 @@ final class MotorcycleOutput {
                         guard active else { break }
                         if yunmo != nil || (shouqu != nil && profile.shouquVideoSize == nil) || (erya != nil && !ityH264) {
                             try yunmo?.waitWritable(); try erya?.waitWritable()
+                            var sentQuality: Double?
                             let jpeg: Data? = try queue.sync {
                                 guard active, let image = latest else { return nil }
                                 let fitted = try fittedImage(image)
+                                if profile == .feige150 {
+                                    // 飞戈车机对大 JPEG 较敏感；按 48 KiB 软上限逐档降质量，68 KiB 硬上限兜底。
+                                    var fallback: Data?
+                                    for quality in [0.6, 0.55, 0.5, 0.45, 0.42] {
+                                        guard let data = compositor.jpegRepresentation(of: CIImage(cvPixelBuffer: fitted),
+                                            colorSpace: CGColorSpaceCreateDeviceRGB(), options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: quality]) else { continue }
+                                        fallback = data
+                                        sentQuality = quality
+                                        if data.count <= 48 * 1024 { return data }
+                                    }
+                                    if let fallback, fallback.count <= 68 * 1024 { return fallback }
+                                    return nil
+                                }
                                 let qualities: [Double] = shouqu == nil ? [0.6] : [0.65, 0.5, 0.35, 0.2]
                                 for quality in qualities {
                                     if let data = compositor.jpegRepresentation(of: CIImage(cvPixelBuffer: fitted),
@@ -173,7 +187,7 @@ final class MotorcycleOutput {
                             if profile == .feige150 {
                                 realJPEGFrames += 1
                                 if realJPEGFrames == 1 || realJPEGFrames % 100 == 0 {
-                                    onLog("飞戈已发送真实 CarPlay JPEG 画面 frame=\(realJPEGFrames) bytes=\(jpeg.count)")
+                                    onLog("飞戈已发送真实 CarPlay JPEG 画面 frame=\(realJPEGFrames) bytes=\(jpeg.count) q=\(sentQuality.map { String(format: "%.2f", $0) } ?? "?")")
                                 }
                             }
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · JPEG · \(profile.fps) FPS")

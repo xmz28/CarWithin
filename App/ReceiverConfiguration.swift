@@ -17,8 +17,6 @@ struct ReceiverConfiguration {
     var audioEnabled = true
     var browserAudio = false
     var airPlayStreamID: UUID?
-    /// 诊断开关：0x4301 field4 改用 AirPlay 配对标识，而不是 Ed25519 公钥。
-    var carPlayField4UsesPairingID = false
     var rightHandDrive = false
     var videoOutputPort: UInt16?
     /// HTTPS (WebCodecs) port; nil disables it. Defaults to the HTTP port + 1.
