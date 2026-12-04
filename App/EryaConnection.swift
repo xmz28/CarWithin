@@ -9,6 +9,7 @@ final class EryaConnection: @unchecked Sendable {
     private var failure: Error?
     private var parameters: EryaProtocol.Parameters?
     private var permit = false
+    private var requiresFrameACK = true
     private var lastReply = ProcessInfo.processInfo.systemUptime
     private var began = ProcessInfo.processInfo.systemUptime
     private var frames = 0
@@ -49,23 +50,33 @@ final class EryaConnection: @unchecked Sendable {
     }
     private func connect(local: String, target: String, port: UInt16, isControl: Bool) throws -> TailingSocket {
         let channel = isControl ? "control" : "video"
-        for attempt in 1...3 {
+        var bindAddress = local
+        var triedSystemRoute = false
+        for attempt in 1...4 {
             let socket = try TailingSocket.create()
             condition.lock()
             if closed { condition.unlock(); socket.close(); throw TailingError.closed }
             if isControl { control = socket } else { video = socket }
             condition.unlock()
-            log("Erya \(channel) TCP \(local) → \(target):\(port) attempt=\(attempt)/3")
+            log("Erya \(channel) TCP \(bindAddress) → \(target):\(port) attempt=\(attempt)")
             do {
-                try socket.connect(localIP: local, remoteIP: target, port: port)
+                try socket.connect(localIP: bindAddress, remoteIP: target, port: port)
                 log("Erya \(channel) connected")
                 return socket
             } catch {
                 socket.close()
+                guard case TailingError.system(_, let code) = error else { throw error }
+                // EHOSTUNREACH can also mean the selected interface/VPN cannot reach the instrument.
+                if code == 65, !triedSystemRoute {
+                    triedSystemRoute = true
+                    bindAddress = "0.0.0.0"
+                    log("Erya \(channel) TCP\(port) 不可达(65)，改用系统默认路由重试")
+                    continue
+                }
                 // Only retry an explicitly refused connection; preserve other network errors.
-                guard case TailingError.system(_, let code) = error, code == 61 else { throw error }
+                guard code == 61 else { throw error }
                 log("Erya \(channel) TCP\(port) refused (61)")
-                if attempt == 3 {
+                if attempt >= 4 {
                     throw TailingError.protocolFailure("Erya \(isControl ? "控制" : "画面")端口 \(port) 拒绝连接；请核对仪表二维码端口、互联页面及官方 App 是否仍占用连接")
                 }
                 condition.lock()
@@ -93,10 +104,13 @@ final class EryaConnection: @unchecked Sendable {
                     }
                     return try socket.readExactly(count, timeout: 5)
                 }
+                let details = ["type", "ack", "ver", "state", "code"].compactMap { key in
+                    event[key].map { "\(key)=\($0)" }
+                }.joined(separator: " ")
                 if let fun = event["fun"] as? String,
                    ["mirrorControl", "closeHeart", "funSwitch", "active"].contains(fun) {
-                    log("Erya control event=\(fun)")
-                } else { log("Erya control message received (content omitted)") }
+                    log("Erya control event=\(fun) \(details)")
+                } else { log("Erya control message \(details.isEmpty ? "received (content omitted)" : details)") }
                 // Never log raw JSON: it may contain user, location or authentication data.
                 if event["fun"] as? String == "mirrorControl", String(describing: event["type"] ?? "") == "0" {
                     throw TailingError.protocolFailure("Erya 仪表请求停止投屏")
@@ -115,12 +129,33 @@ final class EryaConnection: @unchecked Sendable {
                 condition.lock()
                 switch reply {
                 case .parameters(let p):
-                    if p.encoding != (ityH264 ? 2000 : 420) {
-                        let requiredEncoding = ityH264 ? "H.264 2000" : "JPEG 420"
-                        failure = TailingError.protocolFailure("Erya 当前实验仅支持 \(requiredEncoding)，仪表返回 \(p.encoding)")
+                    if ityH264 {
+                        if p.encoding != 2000 {
+                            failure = TailingError.protocolFailure("Erya 当前实验仅支持 H.264 2000，仪表返回 \(p.encoding)")
+                        } else if let old = parameters, old != p { failure = TailingError.protocolFailure("Erya 参数改变，请重新连接") }
+                        else {
+                            parameters = p
+                            lastReply = ProcessInfo.processInfo.systemUptime
+                        }
+                    } else {
+                        // 凯越的 OK 包 offset 9 是编码（420）；飞戈同一位置是码率（3000）。
+                        // 超过 1000 的值按码率处理，仍然走 JPEG 420。
+                        if p.encoding != 420 && p.encoding < 1000 {
+                            failure = TailingError.protocolFailure("Erya 当前实验仅支持 JPEG 420，仪表返回 \(p.encoding)")
+                        } else if let old = parameters, old != p { failure = TailingError.protocolFailure("Erya 参数改变，请重新连接") }
+                        else {
+                            parameters = p
+                            // 飞戈 OK 的 field9=3000 表示码率，且不会单独补 ACK。
+                            if p.encoding >= 1000 {
+                                permit = true
+                                requiresFrameACK = false
+                            }
+                            lastReply = ProcessInfo.processInfo.systemUptime
+                            if p.encoding != 420 {
+                                log("Erya OK field9=\(p.encoding) 按码率处理，继续 JPEG 420")
+                            }
+                        }
                     }
-                    else if let old = parameters, old != p { failure = TailingError.protocolFailure("Erya 参数改变，请重新连接") }
-                    else { parameters = p; if ityH264 { lastReply = ProcessInfo.processInfo.systemUptime } }
                 case .event(let json):
                     if json["ack"] != nil { permit = true }
                     if json["ack"] != nil || json["ver"] != nil { lastReply = ProcessInfo.processInfo.systemUptime }
@@ -136,7 +171,8 @@ final class EryaConnection: @unchecked Sendable {
     private func checkLocked() throws {
         if closed { throw TailingError.closed }
         if let failure { throw failure }
-        if ProcessInfo.processInfo.systemUptime - lastReply > 12 { throw TailingError.timeout("Erya 等待仪表心跳或 ACK") }
+        // 飞戈不回逐帧 ACK/心跳；发送持续进行时不能用接收超时判定断线。
+        if requiresFrameACK && ProcessInfo.processInfo.systemUptime - lastReply > 12 { throw TailingError.timeout("Erya 等待仪表心跳或 ACK") }
     }
     func checkHealth() throws { condition.lock(); defer { condition.unlock() }; try checkLocked() }
     func waitWritable() throws {
@@ -170,7 +206,7 @@ final class EryaConnection: @unchecked Sendable {
         condition.lock()
         do { try checkLocked() } catch { condition.unlock(); throw error }
         guard permit, let socket = video else { condition.unlock(); throw TailingError.protocolFailure("Erya 未取得发送许可") }
-        permit = false
+        permit = requiresFrameACK ? false : true
         let elapsed = UInt32(truncatingIfNeeded: UInt64(max(0, ProcessInfo.processInfo.systemUptime - began) * 1000))
         frames += 1; let count = frames
         condition.unlock()

@@ -79,6 +79,7 @@ final class MotorcycleOutput {
         private lazy var compositor = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
         private var lastKeyframe = -Double.infinity
         private var lastCodecFailure = -Double.infinity
+        private var realJPEGFrames = 0
         private var status = ""
         // Protected by lock; only the KOVE path attaches this revision to encoded frames.
         private var pictureRevision: UInt64 = 0
@@ -124,6 +125,8 @@ final class MotorcycleOutput {
                     let sendFPS = ityH264 ? 25 : profile.fps
                     var first = true
                     var nextFrame = ProcessInfo.processInfo.systemUptime
+                    var placeholderJPEG: Data?
+                    var nextPlaceholder = ProcessInfo.processInfo.systemUptime
                     while active {
                         try erya?.checkHealth(); try yunmo?.checkHealth(); try thinker?.checkHealth(); try shouqu?.checkHealth()
                         try kove450RR?.checkHealth(suspendInput: { setKoveInputPaused(true) },
@@ -132,7 +135,21 @@ final class MotorcycleOutput {
                         let ready = queue.sync { latest != nil }
                         if !ready {
                             if let kove450RR, !kove450RR.waitingForRecoveryPicture { report(CWL("仪表已连接，等待有效 CarPlay 关键帧…")) }
-                            Thread.sleep(forTimeInterval: 0.05); continue
+                            guard profile == .feige150, let erya else { Thread.sleep(forTimeInterval: 0.05); continue }
+                            // 飞戈车机约 3 秒收不到帧就断开；CarPlay 出画前按 2 FPS 发送占位帧保活。
+                            let now = ProcessInfo.processInfo.systemUptime
+                            guard now >= nextPlaceholder else { Thread.sleep(forTimeInterval: 0.05); continue }
+                            nextPlaceholder = now + 0.5
+                            if placeholderJPEG == nil {
+                                placeholderJPEG = try Session.placeholderFrame(width: encodeWidth, height: encodeHeight)
+                            }
+                            if let placeholderJPEG {
+                                try erya.waitWritable()
+                                try erya.send(placeholderJPEG)
+                                onLog("飞戈已发送 CarPlay 占位帧保活 · \(encodeWidth)×\(encodeHeight) · \(placeholderJPEG.count) bytes")
+                                report("等待 CarPlay 画面 · 占位帧保活 · \(encodeWidth)×\(encodeHeight)")
+                            }
+                            continue
                         }
                         let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
                         if remaining > 0 { Thread.sleep(forTimeInterval: min(remaining, 0.04)); continue }
@@ -153,6 +170,12 @@ final class MotorcycleOutput {
                             }
                             guard let jpeg else { continue }
                             try erya?.send(jpeg); try yunmo?.send(jpeg); try shouqu?.send(jpeg)
+                            if profile == .feige150 {
+                                realJPEGFrames += 1
+                                if realJPEGFrames == 1 || realJPEGFrames % 100 == 0 {
+                                    onLog("飞戈已发送真实 CarPlay JPEG 画面 frame=\(realJPEGFrames) bytes=\(jpeg.count)")
+                                }
+                            }
                             report("正在投屏 · \(encodeWidth)×\(encodeHeight) · JPEG · \(profile.fps) FPS")
                             continue
                         }
@@ -212,6 +235,17 @@ final class MotorcycleOutput {
                 erya?.close(); kove450RR?.close(); yunmo?.close(); thinker?.close(); shouqu?.close()
                 queue.async { [self] in close() }
             }
+        }
+
+        private static func placeholderFrame(width: Int, height: Int) throws -> Data {
+            let bounds = CGRect(x: 0, y: 0, width: max(width, 1), height: max(height, 1))
+            let image = CIImage(color: CIColor(red: 0.05, green: 0.05, blue: 0.06)).cropped(to: bounds)
+            let context = CIContext(options: [.useSoftwareRenderer: true])
+            guard let data = context.jpegRepresentation(of: image, colorSpace: CGColorSpaceCreateDeviceRGB(),
+                options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.3]) else {
+                throw TailingError.protocolFailure(CWL("无法生成占位帧"))
+            }
+            return data
         }
 
         private var active: Bool { lock.withLock { !cancelled } }

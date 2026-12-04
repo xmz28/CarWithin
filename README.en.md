@@ -147,7 +147,7 @@ Fixed display sizes support common landscape and portrait aspect ratios.
 - **Ninebot and Tailing:** Ninebot 4.3-, 5-, and 7-inch displays, and the Tailing 4.3-inch TL-DASH-V2.
 - **ZEEHO and CFMOTO:** ZEEHO AE4 MAX2+ 6.2-inch, AE4i Pro+, AE5i Pro, AE6 Pro, AE2 Pro, and SE+, plus CFMOTO 5- and 6.2-inch dashboards.
 - **Motorcycles:** KOVE 625X, 800X Hard, and 450RR Isle of Man II (H.264), ZXMOTO 820R, Honda NS150LA/NS125LA/NS150GX, and Cyclone RT150E.
-- **Experimental:** Wuyang Honda NWG150, Haojue UFR150 VVL, Shouqu 4.3-, 5-, and 6.2-inch displays, and others. See Settings → Current Output for all presets.
+- **Experimental:** Wuyang Honda NWG150, Haojue UFR150 VVL, Shouqu 4.3-, 5-, and 6.2-inch displays, [Nanfang Feige 150](docs/feige150.md), and others. See Settings → Current Output for all presets.
 
 <details>
 <summary>Connection steps and vehicle test notes</summary>

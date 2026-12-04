@@ -17,8 +17,13 @@ final class SameDeviceProbe {
     private var configuration: ReceiverConfiguration?
     private var messageBytes = Data()
     private var requested = false
+    private var sessionRequestCount = 0
     private var controlConnected = false
     private var expectsLocalControl = true
+    private var carPlayAvailabilitySeen = false
+    private var wirelessCarPlayEnabled: Bool?
+    private var legacyWiFiSent = false
+    private var airPlayPublicKeyHex = ""
     var onLog: ((String) -> Void)?
     var onFinished: ((String) -> Void)?
     var onStage: ((String) -> Void)?
@@ -29,7 +34,8 @@ final class SameDeviceProbe {
         let run = generation
         transport.onData = { [weak self] data in self?.receive(data) }
         do {
-            // Use transport type 2 for a Wi-Fi accessory connection.
+            // 使用 Wi-Fi 配件传输；无线 CarPlay 的识别与会话属性在下方单独声明。
+            airPlayPublicKeyHex = try AirPlayCredentials().signingKey.publicKey.rawRepresentation.map { String(format: "%02x", $0) }.joined()
             try transport.start(withIdentifier: configuration.deviceID, transportType: 2)
             stage(CWL("已创建本机配件端点（传输类型 2），正在建立 iAP2"))
             try transport.send(IAP2Packet.presence)
@@ -48,20 +54,17 @@ final class SameDeviceProbe {
                 if self.linked && self.authenticated && self.identified { return }
                 self.finish(CWL("会话启动超时（链路={1}，认证={2}，识别={3}）", [String(describing: self.linked), String(describing: self.authenticated), String(describing: self.identified)]))
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 45) { [weak self] in
-                guard let self, self.active, self.generation == run else { return }
-                if !self.requested {
-                    self.finish(CWL("配件识别已完成，iPhone 尚未允许启动 CarPlay。"))
-                } else if self.expectsLocalControl && !self.controlConnected {
-                    self.finish(CWL("未收到 CarPlay 控制连接，请检查 Wi-Fi 名称和密码后重试。兼容信道通常可保持默认值。"))
-                }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 60) { [weak self] in
+                guard let self, self.active, self.generation == run, self.expectsLocalControl, !self.controlConnected else { return }
+                self.finish(CWL("CarPlay 控制连接未建立：iOS 未确认无线 CarPlay，或未回连 {1}:{2}。", [String(describing: configuration.address), String(describing: configuration.port)]))
             }
         } catch { finish(CWL("本机传输失败：{1}", [String(describing: error.localizedDescription)])) }
     }
     func stop() {
         active = false; generation = UUID(); transport.stop(); transport.onData = nil; parser = IAP2Parser()
         identity = nil; configuration = nil; messageBytes = Data(); sequence = 0x10; acknowledgement = 0
-        session = 1; lastPayloadSequence = nil; linked = false; authenticated = false; identified = false; requested = false; controlConnected = false
+        session = 1; lastPayloadSequence = nil; linked = false; authenticated = false; identified = false; requested = false; sessionRequestCount = 0; controlConnected = false
+        carPlayAvailabilitySeen = false; wirelessCarPlayEnabled = nil; legacyWiFiSent = false; airPlayPublicKeyHex = ""
     }
     func didConnectControl() {
         guard active else { return }
@@ -70,8 +73,30 @@ final class SameDeviceProbe {
     }
     private func requestSession(_ configuration: ReceiverConfiguration) throws {
         let wifi = try AccessoryMessages.WiFi(ssid: configuration.ssid, password: configuration.password, channel: configuration.wifiChannel)
-        try send(AccessoryMessages.startSession(address: configuration.address, port: configuration.port,
-            deviceID: configuration.deviceID, wifi: wifi))
+        let message = try AccessoryMessages.startSession(address: configuration.address, port: configuration.port,
+            deviceID: configuration.deviceID, publicKeyHex: airPlayPublicKeyHex, wifi: wifi)
+        sessionRequestCount += 1
+        onLog?(CWL("下发 CarPlay 会话（第 {1} 次）：仅无线属性，SSID={2}，信道={3}，配件地址 {4}:{5}，AirPlay 公钥 {6}", [String(describing: sessionRequestCount), String(describing: configuration.ssid),
+            String(describing: configuration.wifiChannel), String(describing: configuration.address), String(describing: configuration.port), String(describing: airPlayPublicKeyHex.prefix(16))]))
+        onLog?(String(format: CWL("0x4301 参数 ID：%@"), message.parameters.map { String(format: "%04X", $0.id) }.joined(separator: ", ")))
+        try send(message)
+    }
+    private func beginSessionIfReady(_ configuration: ReceiverConfiguration) throws {
+        guard !requested, !controlConnected else { return }
+        guard carPlayAvailabilitySeen, wirelessCarPlayEnabled == true else { return }
+        try requestSession(configuration)
+        requested = true
+        if expectsLocalControl {
+            let run = generation
+            DispatchQueue.main.asyncAfter(deadline: .now() + 9) { [weak self] in
+                guard let self, self.active, self.generation == run, !self.controlConnected, self.sessionRequestCount == 1 else { return }
+                do { try self.requestSession(configuration) }
+                catch { self.finish(CWL("会话重试失败：{1}", [String(describing: error)])) }
+            }
+        }
+        stage(expectsLocalControl
+            ? CWL("iOS 已确认无线 CarPlay，已请求在 {1}:{2} 启动会话", [String(describing: configuration.address), String(describing: configuration.port)])
+            : CWL("iOS 已确认无线 CarPlay，已向 {1}（{2}:{3}）请求会话", [String(describing: configuration.name), String(describing: configuration.address), String(describing: configuration.port)]))
     }
     private func stage(_ message: String) { onLog?(message); onStage?(message) }
     private func finish(_ message: String) { onLog?(message); stop(); onFinished?(message) }
@@ -129,7 +154,9 @@ final class SameDeviceProbe {
             try send(IAP2Message(id: 0xaa03, parameters: [IAP2Parameter(id: 0, value: identity.sign(challenge: challenge))]))
         case 0xaa04: finish(CWL("iOS 拒绝了配件认证（0xAA04）"))
         case 0xaa05: authenticated = true; stage(CWL("iOS 已接受配件认证"))
-        case 0x1d00: try send(AccessoryMessages.identification(name: configuration.name, deviceID: configuration.deviceID))
+        case 0x1d00:
+            onLog?(CWL("下发无线识别：Bluetooth + WirelessCarPlay（{1}），不声明 USBHost", [String(describing: configuration.ssid)]))
+            try send(AccessoryMessages.identification(name: configuration.name, deviceID: configuration.deviceID, ssid: configuration.ssid))
         case 0x1d02: identified = true; stage(CWL("iOS 已接受配件识别，正在等待 CarPlay 可用通知"))
         case 0x1d03:
             let rejected = message.parameters.map { String(format: "%04X:%@", $0.id, $0.value.prefix(32).map { String(format: "%02X", $0) }.joined()) }.joined(separator: ",")
@@ -142,22 +169,34 @@ final class SameDeviceProbe {
                     onLog?(CWL("CarPlay 可用传输 {1}：{2}", [String(describing: group.id), String(describing: value)]))
                 }
             }
-            if controlConnected || (!expectsLocalControl && requested) { return }
-            try requestSession(configuration)
-            if !requested && expectsLocalControl {
-                let run = generation
-                for delay in [3.0, 6.0, 9.0] {
-                    DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak self] in
-                        guard let self, self.active, self.generation == run, !self.controlConnected else { return }
-                        do { try self.requestSession(configuration) }
-                        catch { self.finish(CWL("会话重试失败：{1}", [String(describing: error)])) }
-                    }
-                }
+            carPlayAvailabilitySeen = true
+            if wirelessCarPlayEnabled == true {
+                try beginSessionIfReady(configuration)
+            } else {
+                stage(CWL("iOS 已报告 CarPlay 可用，等待无线 CarPlay 启用确认（0x4E0D）"))
             }
-            requested = true
-            stage(expectsLocalControl
-                ? CWL("已请求在 {1}:{2} 启动 CarPlay，会话正在等待 TCP 连接", [String(describing: configuration.address), String(describing: configuration.port)])
-                : CWL("已向 {1}（{2}:{3}）请求 CarPlay。请保持此 App 运行并查看 iPad 画面。", [String(describing: configuration.name), String(describing: configuration.address), String(describing: configuration.port)]))
+        case 0x4E0D:
+            guard let value = message.parameters.first(where: { $0.id == 0 })?.value.first else {
+                throw ProtocolError.malformed(CWL("无线 CarPlay 状态缺少参数 0"))
+            }
+            wirelessCarPlayEnabled = value == 1
+            onLog?(CWL("iOS 无线 CarPlay 状态：{1}", [wirelessCarPlayEnabled == true ? "已启用" : "未启用"]))
+            if wirelessCarPlayEnabled == true {
+                try beginSessionIfReady(configuration)
+            } else if !requested {
+                stage(CWL("请在 iPhone 上允许使用无线 CarPlay"))
+            }
+        case 0x4E0E:
+            if let value = message.parameters.first(where: { $0.id == 0 })?.value,
+               let text = String(data: value, encoding: .utf8)?.trimmingCharacters(in: .controlCharacters) {
+                onLog?(CWL("iOS 设备传输标识：{1}", [text]))
+            }
+        case 0x5702:
+            guard authenticated, identified else { throw ProtocolError.malformed(CWL("认证或识别完成前收到 Wi-Fi 配置请求")) }
+            let wifi = try AccessoryMessages.WiFi(ssid: configuration.ssid, password: configuration.password, channel: configuration.wifiChannel)
+            legacyWiFiSent = true
+            try send(AccessoryMessages.wifiConfiguration(wifi: wifi))
+            stage(CWL("已发送旧版 Wi-Fi 配置（0x5703），继续等待 0x4300 / 0x4E0D 后启动会话"))
         default: onLog?(String(format: CWL("未处理的配件消息 0x%04X"), message.id))
         }
     }
