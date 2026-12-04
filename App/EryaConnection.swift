@@ -41,7 +41,7 @@ final class EryaConnection: @unchecked Sendable {
                 if stopped { throw TailingError.closed }
                 if let error { throw error }
                 if let ready {
-                    log("Erya negotiated \(ready.width)×\(ready.height) encoding=\(ready.encoding); \(ityH264 ? "H.264" : "JPEG ACK pacing")")
+                    log("Erya negotiated \(ready.width)×\(ready.height) encoding=\(ready.encoding); \(ityH264 ? "H.264" : "JPEG")")
                     return (ready.width, ready.height)
                 }
             }
@@ -124,7 +124,12 @@ final class EryaConnection: @unchecked Sendable {
                 var firstRead = true
                 let reply = try EryaProtocol.read(allowIdleMarkers: ityH264) { count in
                     defer { firstRead = false }
-                    return try socket.readExactly(count, timeout: 15, waitForFirstByte: ityH264 && firstRead)
+                    condition.lock()
+                    let waitsForInstrumentReply = requiresFrameACK
+                    condition.unlock()
+                    // 飞戈 field9=3000 不回逐帧 ACK/心跳；等待首包后改为无限等待，直到主动关闭。
+                    let timeout: TimeInterval? = waitsForInstrumentReply ? 15 : nil
+                    return try socket.readExactly(count, timeout: timeout, waitForFirstByte: ityH264 && firstRead)
                 }
                 condition.lock()
                 switch reply {
@@ -149,6 +154,7 @@ final class EryaConnection: @unchecked Sendable {
                             if p.encoding >= 1000 {
                                 permit = true
                                 requiresFrameACK = false
+                                log("Erya no-ACK mode：已关闭逐帧门禁与视频接收超时")
                             }
                             lastReply = ProcessInfo.processInfo.systemUptime
                             if p.encoding != 420 {

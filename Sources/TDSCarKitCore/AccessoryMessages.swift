@@ -42,7 +42,7 @@ public enum AccessoryMessages {
             IAP2Parameter(id: 4, value: Data()), IAP2Parameter(id: 5, value: Data())]))
         return IAP2Message(id: 0x1d01, parameters: fields)
     }
-    public static func startSession(address: String, port: UInt16, deviceID: String, publicKeyHex: String, wifi: WiFi? = nil) throws -> IAP2Message {
+    public static func startSession(address: String, port: UInt16, deviceID: String, field4Value: String, wifi: WiFi? = nil) throws -> IAP2Message {
         // sendCarPlayStartSessionManual calls appendU32TLV for parameter 2.
         let portBytes = Data([0, 0, UInt8(truncatingIfNeeded: port >> 8), UInt8(truncatingIfNeeded: port)])
         var fields: [IAP2Parameter] = []
@@ -54,7 +54,7 @@ public enum AccessoryMessages {
         } else {
             fields.append(try group(0, [string(0, address)]))
         }
-        fields += [IAP2Parameter(id: 2, value: portBytes), string(3, deviceID), string(4, publicKeyHex), string(5, "509.11")]
+        fields += [IAP2Parameter(id: 2, value: portBytes), string(3, deviceID), string(4, field4Value), string(5, "509.11")]
         return IAP2Message(id: 0x4301, parameters: fields)
     }
     public static func wifiConfiguration(wifi: WiFi) -> IAP2Message {

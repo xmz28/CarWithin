@@ -101,6 +101,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let sizeModeControl = ChoiceMenu(items: [CWL("跟随车机"), CWL("固定尺寸")])
     private let iconSizeControl = ChoiceMenu(items: ReceiverConfiguration.iconSizes.map { "\($0.title)（\($0.widthMM) mm）" })
     private let autoRestartSwitch = UISwitch()
+    private let carPlayField4PairingIDSwitch = UISwitch()
+    private static let carPlayField4PairingIDKey = "carPlayField4PairingID"
     private let performanceControl = ChoiceMenu(items: BrowserPerformance.allCases.map(\.title))
     private let showTouchesSwitch = UISwitch()
     private let carButtonSwitch = UISwitch()
@@ -1466,6 +1468,15 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         if !keepAliveSwitch.isOn { keepAlive.stop() }
         else if running, UIApplication.shared.applicationState == .active { keepAlive.start() }
     }
+    @objc private func carPlayField4ModeChanged(_ sender: UISwitch) {
+        if running {
+            sender.isOn.toggle()
+            alert(CWL("请先停止 CarPlay"), CWL("修改后重新启动 CarPlay 才会生效。"))
+            return
+        }
+        UserDefaults.standard.set(sender.isOn, forKey: Self.carPlayField4PairingIDKey)
+        log(sender.isOn ? CWL("诊断：0x4301 field4 将使用 AirPlay 配对标识") : CWL("诊断：0x4301 field4 将使用 AirPlay Ed25519 公钥"))
+    }
     @objc private func appearanceChanged() {
         UserDefaults.standard.set(appearanceControl.selectedSegmentIndex, forKey: "carPlayAppearance")
         applyAppearance()
@@ -1685,6 +1696,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         config.viewArea = DisplayViewArea.load(output: outputMode.rawValue)
         config.browserPerformance = selectedPerformance
         config.showTouches = showTouchesSwitch.isOn
+        config.carPlayField4UsesPairingID = carPlayField4PairingIDSwitch.isOn
         if carButtonSwitch.isOn {
             config.oemIconPNG = customVehicleIcon ?? Self.carButtonIcon
             config.oemIconLabel = String((nameField.text ?? "").prefix(12)).isEmpty ? "CarWithin" : String((nameField.text ?? "").prefix(12))
@@ -2880,6 +2892,8 @@ extension ReceiverViewController {
         performanceControl.selectedSegmentIndex = BrowserPerformance.allCases.firstIndex(of:
             BrowserPerformance(rawValue: defaults.string(forKey: "browserPerformance") ?? "") ?? .auto) ?? 0
         autoRestartSwitch.isOn = defaults.object(forKey: "autoRestart") as? Bool ?? false
+        carPlayField4PairingIDSwitch.isOn = defaults.bool(forKey: Self.carPlayField4PairingIDKey)
+        carPlayField4PairingIDSwitch.addTarget(self, action: #selector(carPlayField4ModeChanged(_:)), for: .valueChanged)
         showTouchesSwitch.isOn = defaults.bool(forKey: "showTouches")
         carButtonSwitch.isOn = defaults.object(forKey: "carButton") as? Bool ?? true
         let displayControls: [UIControl] = [resolutionControl, aspectRatioControl, sizeModeControl, frameRateControl, codecControl, iconSizeControl,
@@ -4622,6 +4636,8 @@ extension ReceiverViewController {
             .action(CWL("测试本机传输能力"), icon: ("checkmark.shield.fill", .systemPink), detail: { [unowned self] in self.statusLabel.text }) { [unowned self] in
                 self.testSameDeviceTransport()
             }
+        ]), SettingsSection(CWL("CarPlay 会话诊断（实验）"), footer: CWL("默认关闭。若 0x4301 发送后一直没有 7000 控制连接，可开启后重试：把 field4 从 Ed25519 公钥改为 AirPlay 配对标识。仅用于定位协议差异，不保证所有车型兼容。"), [
+            .control(CWL("field4 使用配对标识"), icon: ("key.fill", .systemPurple), carPlayField4PairingIDSwitch)
         ])]
         if UIDevice.current.userInterfaceIdiom == .pad {
             sections.append(SettingsSection(CWL("iPad 模式"), footer: CWL("接收其他 iPhone 的 CarPlay，或把这台设备的 CarPlay 投送到另一台 iPad。"), [.view(modeControl)]))

@@ -123,6 +123,7 @@ final class ThinkerRideBLE {
         let objects = stream.append(Data("result\",\"result\":1}{\"a\":\"}\\\"\"}".utf8))
         try expect(objects.count == 2 && (objects[0]["result"] as? Int) == 1, "fragment assembly and escaped quote")
         try eryaFlow()
+        try feigeEryaFlow()
         try ityH264Flow()
         try easyConnQR()
         try socketFlow()
@@ -228,6 +229,42 @@ final class ThinkerRideBLE {
         connection.close()
         try expect(cancelled.wait(timeout: .now() + 2) == .success, "Erya cancellation wakes producer")
         try expect(done.wait(timeout: .now() + 3) == .success && peerError.get() == nil && sendError.get() == nil, "Erya TCP teardown")
+    }
+    static func feigeEryaFlow() throws {
+        let control = try TailingSocket.listening(localIP: "127.0.0.1", port: 0)
+        let video = try TailingSocket.listening(localIP: "127.0.0.1", port: 0)
+        let connection = EryaConnection(log: { _ in })
+        defer { connection.close(); control.close(); video.close() }
+        let done = DispatchSemaphore(value: 0)
+        let peerError = Box<Error?>(nil)
+        let sample = Data([0xff, 0xd8, 0xff, 0xd9])
+        DispatchQueue.global().async {
+            defer { done.signal() }
+            do {
+                let c = try control.accept(remoteIP: "127.0.0.1")
+                defer { c.close() }
+                let v = try video.accept(remoteIP: "127.0.0.1")
+                defer { v.close() }
+                try expect(v.readExactly(16) == EryaProtocol.start(width: 480, height: 640), "Feige start canvas")
+                // field9=3000 is the observed Feige bitrate, not an unsupported JPEG encoding.
+                try v.write(Data([0x4f, 0x4b, 0xe0, 1, 0x80, 2, 0xdf, 1, 0x7f, 2, 0xb8, 0x0b]))
+                let header = try v.readExactly(12, timeout: 20)
+                try expect(header.prefix(4) == Data([0xaa, 0xbb, 0xcc, 7]), "Feige JPEG stays writable without ACK")
+                let length = Int(header[8]) | Int(header[9]) << 8 | Int(header[10]) << 16 | Int(header[11]) << 24
+                try expect(v.readExactly(length, timeout: 3).suffix(4) == sample, "Feige JPEG payload after idle period")
+                try expect(v.readExactly(12) == EryaProtocol.packet(5), "Feige stop packet")
+            } catch { peerError.set(error) }
+        }
+        let size = try connection.start(local: "127.0.0.1", target: "127.0.0.1",
+                                        videoPort: video.localPort, controlPort: control.localPort)
+        try expect(size == (480, 640), "Feige OK dimensions")
+        try connection.waitWritable()
+        // Regression: diagnostics(9) failed at 15 seconds even while placeholder JPEGs were sent.
+        Thread.sleep(forTimeInterval: 16.2)
+        try connection.checkHealth()
+        try connection.send(sample)
+        connection.close()
+        try expect(done.wait(timeout: .now() + 4) == .success && peerError.get() == nil, "Feige no-ACK session survives the old 15-second timeout")
     }
     static func easyConnQR() throws {
         let ride = EasyConnInstrumentQR(text: "https://example.invalid/_ylqx?SSID=QJ%20Dash&PWD=demo+password&ip=192.168.0.1&action=0")

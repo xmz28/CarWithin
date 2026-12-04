@@ -24,6 +24,7 @@ final class SameDeviceProbe {
     private var wirelessCarPlayEnabled: Bool?
     private var legacyWiFiSent = false
     private var airPlayPublicKeyHex = ""
+    private var airPlayPairingIdentifier = ""
     var onLog: ((String) -> Void)?
     var onFinished: ((String) -> Void)?
     var onStage: ((String) -> Void)?
@@ -35,7 +36,9 @@ final class SameDeviceProbe {
         transport.onData = { [weak self] data in self?.receive(data) }
         do {
             // 使用 Wi-Fi 配件传输；无线 CarPlay 的识别与会话属性在下方单独声明。
-            airPlayPublicKeyHex = try AirPlayCredentials().signingKey.publicKey.rawRepresentation.map { String(format: "%02x", $0) }.joined()
+            let airPlay = try AirPlayCredentials()
+            airPlayPublicKeyHex = airPlay.signingKey.publicKey.rawRepresentation.map { String(format: "%02x", $0) }.joined()
+            airPlayPairingIdentifier = airPlay.identifier
             try transport.start(withIdentifier: configuration.deviceID, transportType: 2)
             stage(CWL("已创建本机配件端点（传输类型 2），正在建立 iAP2"))
             try transport.send(IAP2Packet.presence)
@@ -64,7 +67,7 @@ final class SameDeviceProbe {
         active = false; generation = UUID(); transport.stop(); transport.onData = nil; parser = IAP2Parser()
         identity = nil; configuration = nil; messageBytes = Data(); sequence = 0x10; acknowledgement = 0
         session = 1; lastPayloadSequence = nil; linked = false; authenticated = false; identified = false; requested = false; sessionRequestCount = 0; controlConnected = false
-        carPlayAvailabilitySeen = false; wirelessCarPlayEnabled = nil; legacyWiFiSent = false; airPlayPublicKeyHex = ""
+        carPlayAvailabilitySeen = false; wirelessCarPlayEnabled = nil; legacyWiFiSent = false; airPlayPublicKeyHex = ""; airPlayPairingIdentifier = ""
     }
     func didConnectControl() {
         guard active else { return }
@@ -73,11 +76,14 @@ final class SameDeviceProbe {
     }
     private func requestSession(_ configuration: ReceiverConfiguration) throws {
         let wifi = try AccessoryMessages.WiFi(ssid: configuration.ssid, password: configuration.password, channel: configuration.wifiChannel)
+        let usesPairingIdentifier = configuration.carPlayField4UsesPairingID
+        let field4Value = usesPairingIdentifier ? airPlayPairingIdentifier : airPlayPublicKeyHex
         let message = try AccessoryMessages.startSession(address: configuration.address, port: configuration.port,
-            deviceID: configuration.deviceID, publicKeyHex: airPlayPublicKeyHex, wifi: wifi)
+            deviceID: configuration.deviceID, field4Value: field4Value, wifi: wifi)
         sessionRequestCount += 1
-        onLog?(CWL("下发 CarPlay 会话（第 {1} 次）：仅无线属性，SSID={2}，信道={3}，配件地址 {4}:{5}，AirPlay 公钥 {6}", [String(describing: sessionRequestCount), String(describing: configuration.ssid),
-            String(describing: configuration.wifiChannel), String(describing: configuration.address), String(describing: configuration.port), String(describing: airPlayPublicKeyHex.prefix(16))]))
+        onLog?(CWL("下发 CarPlay 会话（第 {1} 次）：仅无线属性，SSID={2}，信道={3}，配件地址 {4}:{5}，field4={6} {7}", [String(describing: sessionRequestCount), String(describing: configuration.ssid),
+            String(describing: configuration.wifiChannel), String(describing: configuration.address), String(describing: configuration.port),
+            usesPairingIdentifier ? CWL("配对标识") : CWL("AirPlay 公钥"), String(describing: field4Value.prefix(16))]))
         onLog?(String(format: CWL("0x4301 参数 ID：%@"), message.parameters.map { String(format: "%04X", $0.id) }.joined(separator: ", ")))
         try send(message)
     }
