@@ -67,20 +67,48 @@ final class TDSCarKitReceiverBrowser: NSObject, NetServiceBrowserDelegate, NetSe
               deviceID.range(of: "^[0-9A-Fa-f]{2}(:[0-9A-Fa-f]{2}){5}$", options: .regularExpression) != nil,
               deviceID.caseInsensitiveCompare(ReceiverConfiguration.persistentDeviceID()) != .orderedSame,
               let port = UInt16(exactly: sender.port), port > 0 else { return }
+        var ipv4Candidate: String?
+        var ipv6RoutableCandidate: String?
+        var ipv6LinkLocalCandidate: String?
+        var allAddresses: [String] = []
         for data in sender.addresses ?? [] {
-            var address = sockaddr_in()
-            guard data.count >= MemoryLayout<sockaddr_in>.size else { continue }
-            _ = withUnsafeMutableBytes(of: &address) { data.copyBytes(to: $0, count: MemoryLayout<sockaddr_in>.size) }
-            guard address.sin_family == sa_family_t(AF_INET) else { continue }
-            let numeric = UInt32(bigEndian: address.sin_addr.s_addr)
-            guard numeric >> 24 != 0, numeric >> 24 != 127, numeric >> 24 < 224 else { continue }
-            var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
-            guard inet_ntop(AF_INET, &address.sin_addr, &buffer, socklen_t(buffer.count)) != nil else { continue }
-            let target = Target(name: sender.name, address: String(cString: buffer), port: port, deviceID: deviceID)
-            resolved[ObjectIdentifier(sender)] = target
-            onLog?(CWL("发现接收端 {1}，地址 {2}:{3}", [String(describing: target.name), String(describing: target.address), String(describing: target.port)]))
-            publish(); return
+            guard data.count >= MemoryLayout<sockaddr>.size else { continue }
+            var family = sa_family_t(0)
+            data.withUnsafeBytes { raw in
+                guard let base = raw.baseAddress else { return }
+                family = base.assumingMemoryBound(to: sockaddr.self).pointee.sa_family
+            }
+            if family == sa_family_t(AF_INET), data.count >= MemoryLayout<sockaddr_in>.size {
+                var address = sockaddr_in()
+                _ = withUnsafeMutableBytes(of: &address) { data.copyBytes(to: $0, count: MemoryLayout<sockaddr_in>.size) }
+                let numeric = UInt32(bigEndian: address.sin_addr.s_addr)
+                guard numeric >> 24 != 0, numeric >> 24 != 127, numeric >> 24 < 224 else { continue }
+                var buffer = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+                guard inet_ntop(AF_INET, &address.sin_addr, &buffer, socklen_t(buffer.count)) != nil else { continue }
+                let text = String(cString: buffer)
+                if !allAddresses.contains(text) { allAddresses.append(text) }
+                if ipv4Candidate == nil { ipv4Candidate = text }
+            } else if family == sa_family_t(AF_INET6), data.count >= MemoryLayout<sockaddr_in6>.size {
+                var address = sockaddr_in6()
+                _ = withUnsafeMutableBytes(of: &address) { data.copyBytes(to: $0, count: MemoryLayout<sockaddr_in6>.size) }
+                var buffer = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+                guard inet_ntop(AF_INET6, &address.sin6_addr, &buffer, socklen_t(buffer.count)) != nil else { continue }
+                let text = String(cString: buffer)
+                let lower = text.lowercased()
+                guard lower != "::1", lower != "::", !lower.hasPrefix("ff") else { continue }
+                if !allAddresses.contains(text) { allAddresses.append(text) }
+                if lower.hasPrefix("fe80:") {
+                    if ipv6LinkLocalCandidate == nil { ipv6LinkLocalCandidate = text }
+                } else if ipv6RoutableCandidate == nil {
+                    ipv6RoutableCandidate = text
+                }
+            }
         }
+        guard let selected = ipv4Candidate ?? ipv6RoutableCandidate ?? ipv6LinkLocalCandidate else { return }
+        let target = Target(name: sender.name, address: selected, port: port, deviceID: deviceID)
+        resolved[ObjectIdentifier(sender)] = target
+        onLog?(CWL("发现接收端 {1}，地址 {2}:{3}", [String(describing: target.name), String(describing: allAddresses.joined(separator: ", ")), String(describing: target.port)]))
+        publish()
     }
     private func publish() {
         var unique: [String: Target] = [:]

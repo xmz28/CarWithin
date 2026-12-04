@@ -18,8 +18,14 @@ enum HTTPSConfiguration {
     }
     static func host(address: String) -> String? {
         switch mode {
-        case .local: return address
-        case .sslip: return address.replacingOccurrences(of: ".", with: "-") + ".sslip.io"
+        case .local: return address.contains(":") ? ReceiverConfiguration.formatURLHost(address) : address
+        case .sslip:
+            if address.contains(":") {
+                let bare = ReceiverConfiguration.normalizeIPAddress(address)
+                guard !bare.lowercased().hasPrefix("fe80:") else { return nil }
+                return bare.replacingOccurrences(of: ":", with: "-") + ".sslip.io"
+            }
+            return address.replacingOccurrences(of: ".", with: "-") + ".sslip.io"
         case .duckDNS: return normalizedDomain(domain)
         }
     }
@@ -74,14 +80,18 @@ enum HTTPSConfiguration {
         }
         return (rawIdentity as! SecIdentity, chain)
     }
-    static func updateDNS(address: String) async throws {
+    static func updateDNS(address: String, ipv6Address: String? = nil) async throws {
         guard let domain = normalizedDomain(domain), let data = try secret("duckToken"),
               let token = String(data: data, encoding: .utf8), !token.isEmpty else {
             throw ConfigurationError(CWL("请填写 DuckDNS 域名和 Token。"))
         }
         var url = URLComponents(string: "https://www.duckdns.org/update")!
-        url.queryItems = [URLQueryItem(name: "domains", value: String(domain.dropLast(".duckdns.org".count))),
-                          URLQueryItem(name: "token", value: token), URLQueryItem(name: "ip", value: address)]
+        var items = [URLQueryItem(name: "domains", value: String(domain.dropLast(".duckdns.org".count))),
+                     URLQueryItem(name: "token", value: token), URLQueryItem(name: "ip", value: address)]
+        if let ipv6Address, !ipv6Address.isEmpty, !ipv6Address.lowercased().hasPrefix("fe80:") {
+            items.append(URLQueryItem(name: "ipv6", value: ipv6Address))
+        }
+        url.queryItems = items
         do {
             let (body, response) = try await URLSession.shared.data(for: URLRequest(url: url.url!, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20))
             guard (response as? HTTPURLResponse)?.statusCode == 200,

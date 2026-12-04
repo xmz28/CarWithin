@@ -16,13 +16,25 @@ enum LocalTLSIdentity {
     struct Result { let identity: SecIdentity; let rootDER: Data; let created: Bool; var chain: [SecCertificate] = [] }
 
     /// Returns a usable identity covering `addresses`, creating or renewing it when needed.
-    static func load(addresses: [String]) throws -> Result {
+    static func load(addresses inputAddresses: [String]) throws -> Result {
         if HTTPSConfiguration.mode == .duckDNS {
             let material = try HTTPSConfiguration.certificateIdentity()
             return Result(identity: material.identity, rootDER: Data(), created: false, chain: material.chain)
         }
-        let addresses = HTTPSConfiguration.mode == .sslip
-            ? addresses + addresses.map { $0.replacingOccurrences(of: ".", with: "-") + ".sslip.io" } : addresses
+        let addresses: [String]
+        if HTTPSConfiguration.mode == .sslip {
+            let sslipHosts: [String] = inputAddresses.compactMap { addr in
+                if addr.contains(":") {
+                    let bare = ReceiverConfiguration.normalizeIPAddress(addr)
+                    guard !bare.lowercased().hasPrefix("fe80:") else { return nil }
+                    return bare.replacingOccurrences(of: ":", with: "-") + ".sslip.io"
+                }
+                return addr.replacingOccurrences(of: ".", with: "-") + ".sslip.io"
+            }
+            addresses = inputAddresses + sslipHosts
+        } else {
+            addresses = inputAddresses
+        }
         let defaults = UserDefaults.standard
         let (rootKey, rootDER) = try loadRoot()
         let covered = Set(defaults.stringArray(forKey: addressesKey) ?? [])
@@ -173,8 +185,13 @@ enum LocalTLSIdentity {
             var raw = in_addr()
             if inet_pton(AF_INET, address, &raw) == 1 {
                 names += DER.tagged(0x87, withUnsafeBytes(of: raw.s_addr) { Data($0) })
-            } else if address.hasSuffix(".sslip.io") {
-                names += DER.tagged(0x82, Data(address.utf8))
+            } else {
+                var ipv6 = in6_addr()
+                if inet_pton(AF_INET6, address, &ipv6) == 1 {
+                    names += DER.tagged(0x87, withUnsafeBytes(of: ipv6) { Data($0) })
+                } else if address.hasSuffix(".sslip.io") {
+                    names += DER.tagged(0x82, Data(address.utf8))
+                }
             }
         }
         let extensions = isRoot ? DER.sequence(
@@ -260,7 +277,7 @@ extension LocalTLSIdentity {
         <li>Android：<a href="/carwithin.crt" download>\(CWL("下载 CA 证书"))</a>\(CWL("，在系统「设置」搜索「安装证书」，选择「CA 证书」，安装下载的文件。不同机型的菜单名称可能不同。安装后用支持系统用户证书的浏览器打开 HTTPS 接收页。"))</li>
         </ol>
         <p><a id="play" href="/">\(CWL("打开 HTTPS 接收页"))</a> · <a href="/">\(CWL("使用 HTTP 接收页"))</a></p>
-        <script>document.getElementById('play').href='https://'+location.hostname+':\(port)/';</script>
+        <script>var h=location.hostname;if(h.indexOf(':')>=0&&h[0]!=='[')h='['+h+']';document.getElementById('play').href='https://'+h+':\(port)/';</script>
         </html>
         """.utf8)
     }

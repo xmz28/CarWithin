@@ -110,6 +110,81 @@ struct ReceiverConfiguration {
         localIPv4Addresses(interface: "en0").first
     }
 
+    /// Prefer a routable Wi-Fi IPv6 address; keep link-local as a fallback.
+    static func wifiIPv6Address() -> String? {
+        localIPv6Addresses(interface: "en0").first
+    }
+
+    /// Routable (non-link-local) Wi-Fi IPv6 address suitable for DNS/HTTPS records.
+    static func wifiRoutableIPv6Address() -> String? {
+        localIPv6Addresses(interface: "en0").first { !$0.lowercased().hasPrefix("fe80:") }
+    }
+
+    static func localIPv6Addresses(interface: String? = nil) -> [String] {
+        var first: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&first) == 0 else { return [] }
+        defer { freeifaddrs(first) }
+        var en0Routable: [String] = []
+        var otherRoutable: [String] = []
+        var en0LinkLocal: [String] = []
+        var otherLinkLocal: [String] = []
+        var current = first
+        while let entry = current {
+            defer { current = entry.pointee.ifa_next }
+            let name = String(cString: entry.pointee.ifa_name)
+            guard interface == nil || interface == name,
+                  let address = entry.pointee.ifa_addr, address.pointee.sa_family == UInt8(AF_INET6),
+                  entry.pointee.ifa_flags & UInt32(IFF_UP) != 0,
+                  entry.pointee.ifa_flags & UInt32(IFF_LOOPBACK) == 0 else { continue }
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard getnameinfo(address, socklen_t(address.pointee.sa_len), &host, socklen_t(host.count),
+                              nil, 0, NI_NUMERICHOST) == 0 else { continue }
+            let value = String(cString: host).components(separatedBy: "%")[0]
+            let lower = value.lowercased()
+            if lower == "::1" || lower == "::" || lower.hasPrefix("ff") { continue }
+            if lower.hasPrefix("fe80:") {
+                if name == "en0" { en0LinkLocal.append(value) } else { otherLinkLocal.append(value) }
+            } else {
+                if name == "en0" { en0Routable.append(value) } else { otherRoutable.append(value) }
+            }
+        }
+        var seen = Set<String>()
+        return (en0Routable + otherRoutable + en0LinkLocal + otherLinkLocal).filter { seen.insert($0).inserted }
+    }
+
+    static func normalizeIPAddress(_ raw: String) -> String {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.hasPrefix("["), value.hasSuffix("]") {
+            value = String(value.dropFirst().dropLast())
+        }
+        if let pct = value.firstIndex(of: "%") {
+            value = String(value[..<pct])
+        }
+        if value.lowercased().hasPrefix("::ffff:") {
+            let mapped = String(value.dropFirst(7))
+            var ipv4 = in_addr()
+            if inet_pton(AF_INET, mapped, &ipv4) == 1 { return mapped }
+        }
+        return value
+    }
+
+    static func isValidIPAddress(_ raw: String) -> Bool {
+        let value = normalizeIPAddress(raw)
+        var v4 = in_addr()
+        if inet_pton(AF_INET, value, &v4) == 1 { return true }
+        var v6 = in6_addr()
+        return inet_pton(AF_INET6, value, &v6) == 1
+    }
+
+    static func formatURLHost(_ address: String, zone: String? = nil) -> String {
+        let bare = normalizeIPAddress(address)
+        guard bare.contains(":") else { return bare }
+        if bare.lowercased().hasPrefix("fe80:"), let zone, !zone.isEmpty {
+            return "[\(bare)%25\(zone)]"
+        }
+        return "[\(bare)]"
+    }
+
     static func localIPv4Addresses(interface: String? = nil) -> [String] {
         var first: UnsafeMutablePointer<ifaddrs>?
         guard getifaddrs(&first) == 0 else { return [] }
@@ -160,9 +235,8 @@ struct ReceiverConfiguration {
             throw ConfigurationError(CWL("请选择受支持的分辨率和帧率。"))
         }
         if let carLifeAddress {
-            var parsedCarLife = in_addr()
-            guard inet_pton(AF_INET, carLifeAddress, &parsedCarLife) == 1 else {
-                throw ConfigurationError(CWL("CarLife 车机 IP 地址无效，请填写 IPv4 地址或留空。"))
+            guard Self.isValidIPAddress(carLifeAddress) else {
+                throw ConfigurationError(CWL("CarLife 车机 IP 地址无效，请填写 IPv4 或 IPv6 地址，或留空。"))
             }
         }
         if let zeehoAddress, !zeehoAutomaticAddress {
