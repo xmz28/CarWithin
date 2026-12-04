@@ -9,6 +9,8 @@ final class ANTBMSController: NSObject {
     var onLiveReading: ((ANTBMSReading?) -> Void)?
     var onImage: ((CGImage?, ANTBMSCardConfiguration) -> Void)?
     var onLog: ((String) -> Void)?
+    var onReadingTimeChanged: ((TimeInterval?) -> Void)?
+    private var reportedReadingTime: TimeInterval?
     var aspectRatio: CGFloat = 848 / 480 { didSet { if aspectRatio != oldValue { refreshBMS() } } }
     private var receiving = false
     var recordingVehicleName: String = CWL("电池记录")
@@ -213,6 +215,10 @@ final class ANTBMSController: NSObject {
     }
 
     private func refreshBMS(forceSettingsUI: Bool = false) {
+        if bmsClient.lastReadingUptime != reportedReadingTime {
+            reportedReadingTime = bmsClient.lastReadingUptime
+            onReadingTimeChanged?(reportedReadingTime)
+        }
         let reading = bmsClient.freshReading
         onLiveReading?(bmsEnabledSwitch.isOn ? reading : nil)
         if bmsSessionStartedAt != nil, bmsSessionDevice != bmsClient.selectedID || bmsSessionFamily != bmsClient.selectedFamily || bmsClient.isConfirmingSelection {

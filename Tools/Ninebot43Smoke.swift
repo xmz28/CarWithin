@@ -141,6 +141,35 @@ struct Ninebot43Smoke {
         return response
     }
 
+    private static func testFiveInchRecovery(localAddress: String, frame: Data,
+                                             video: InstrumentPort, control: InstrumentPort) throws {
+        // Hold the second port to exercise cleanup of the first bind as well.
+        var occupied: InstrumentPort? = try InstrumentPort(port: NinebotH264Packetizer.controlPort, addressIP: localAddress)
+        let retry = DispatchSemaphore(value: 0)
+        let output = NinebotOutput()
+        defer { output.stop() }
+        output.start(localAddress: localAddress, targetAddress: "127.0.0.1", mode: .fiveInch, repeatIdleMap: true,
+                     onState: { _ in }, onLog: { if $0.contains("errno 48") { retry.signal() } }, requestKeyframe: {})
+        try require(retry.wait(timeout: .now() + 2) == .success, "Expected a busy-port retry")
+        withExtendedLifetime(occupied) {}
+        occupied = nil
+        let heartbeat = try control.receive(timeoutMilliseconds: 3_000)
+        try control.reply(acknowledgement(for: heartbeat))
+        output.append(frame, codec: .h264, keyframe: true)
+        for index in 0..<3 {
+            var accessUnit = Data()
+            repeat {
+                let packet = try video.receive(timeoutMilliseconds: index == 0 ? 3_000 : 450)
+                try require(packet.count > 20, "Incomplete 5-inch video packet")
+                accessUnit.append(packet.dropFirst(20))
+                if packet[1] & 0x80 != 0 { break }
+            } while true
+            let units = try AnnexB.units(in: accessUnit)
+            try require(units.contains(where: { VideoCodec.h264.isRandomAccess($0) }), "An idle repeat must be independently decodable")
+        }
+        print("PASS: 5-inch projection resumed after the port was released and repeated still keyframes")
+    }
+
     private static func testAutoStart(localAddress: String) throws {
         let instrument = try InstrumentPort(port: NinebotH264Packetizer.controlPort)
         for mode in [NinebotOutput.Mode.fourThreeInch, .fiveInch, .sevenInch] {
@@ -278,10 +307,34 @@ struct Ninebot43Smoke {
         }
         let video = try InstrumentPort(port: NinebotH264Packetizer.videoPort)
         let control = try InstrumentPort(port: NinebotH264Packetizer.controlPort)
-        let output = NinebotOutput()
+        var interruptDecoder = false
+        let output = NinebotOutput { config, onImage, onFailure in
+            try TailingH264Decoder(configuration: config, output: { image in
+                let interrupted = lock.withLock {
+                    defer { interruptDecoder = false }
+                    return interruptDecoder
+                }
+                if interrupted { onFailure(TailingH264DecoderError.decode(kVTInvalidSessionErr)) }
+                else { onImage(image) }
+            }, failure: onFailure)
+        }
+        let startupReached = DispatchSemaphore(value: 0)
+        let releaseStartup = DispatchSemaphore(value: 0)
+        let needsKeyframe = DispatchSemaphore(value: 0)
         output.start(localAddress: localAddress, targetAddress: "127.0.0.1", mode: .fourThreeInch,
-                     onState: { _ in }, onLog: { _ in }, requestKeyframe: {})
+                     onState: { _ in }, onLog: { line in
+                         if line.contains("JPEG/RTP") {
+                             startupReached.signal()
+                             _ = releaseStartup.wait(timeout: .now() + 3)
+                         }
+                     }, requestKeyframe: { needsKeyframe.signal() })
         defer { output.stop() }
+        try require(startupReached.wait(timeout: .now() + 3) == .success, "Output did not start")
+        for _ in 0..<8 { output.append(frame.data, codec: .h264, keyframe: true) }
+        try require(needsKeyframe.wait(timeout: .now()) == .timedOut, "Requested a keyframe while the decode queue was full")
+        releaseStartup.signal()
+        try require(needsKeyframe.wait(timeout: .now() + 3) == .success, "Missing recovery request after the queue drained")
+        output.setLastBMSReading(ProcessInfo.processInfo.systemUptime)
         output.append(frame.data, codec: .h264, keyframe: true)
         let heartbeat = try control.receive(timeoutMilliseconds: 5_000)
         try require(heartbeat == NinebotJPEGPacketizer.heartbeat(counter: 0), "Unexpected starting heartbeat")
@@ -292,6 +345,20 @@ struct Ninebot43Smoke {
 
         try control.reply(acknowledgement(for: heartbeat))
         try verifyColorBars(in: receiveJPEG(from: video))
+        lock.withLock { interruptDecoder = true }
+        output.append(frame.data, codec: .h264, keyframe: true)
+        try require(needsKeyframe.wait(timeout: .now() + 1) == .success, "Missing decoder restart request")
+        // The phone answers once, then the map remains static.
+        output.append(mirrored.data, codec: .h264, keyframe: true)
+        let recoveryDeadline = ProcessInfo.processInfo.systemUptime + 2
+        var recovered = false
+        while !recovered, ProcessInfo.processInfo.systemUptime < recoveryDeadline {
+            let jpeg = try receiveJPEG(from: video)
+            recovered = (try? verifyColorBars(in: jpeg, mirrored: true)) != nil
+        }
+        try require(recovered, "Dashboard kept the old map after a valid recovery IDR")
+        print("PASS: 4.3-inch JPEG shows the new map after an interrupted decode and a single immediate IDR")
+
         // Sparse map updates arrive out of phase with the heartbeat timer. Time
         // a complete local JPEG after the previous frame's 100 ms budget expires.
         var deliveryTimes: [Double] = []
@@ -321,6 +388,24 @@ struct Ninebot43Smoke {
         while try video.hasDatagram(timeoutMilliseconds: 0) { _ = try video.receive() }
         try verifyColorBars(in: receiveJPEG(from: video), mirrored: true)
 
+        if let value = ProcessInfo.processInfo.environment["NINEBOT_SOAK_SECONDS"], let duration = Int(value), duration > 0 {
+            let deadline = ProcessInfo.processInfo.systemUptime + Double(duration)
+            var count = 0
+            while ProcessInfo.processInfo.systemUptime < deadline {
+                usleep(150_000)
+                while try control.hasDatagram(timeoutMilliseconds: 0) {
+                    try control.reply(acknowledgement(for: control.receive()))
+                }
+                output.setLastBMSReading(ProcessInfo.processInfo.systemUptime)
+                let update = count.isMultiple(of: 2) ? frame : mirrored
+                output.append(update.data, codec: .h264, keyframe: true)
+                let jpeg = try receiveJPEG(from: video)
+                if count.isMultiple(of: 100) { try verifyColorBars(in: jpeg, mirrored: !count.isMultiple(of: 2)) }
+                count += 1
+            }
+            print("PASS: sustained local projection for \(duration) seconds, received \(count) updates")
+        }
+
         let finalProbe = try control.receive(timeoutMilliseconds: 2_000)
         let duplicate = acknowledgement(for: finalProbe)
         try control.reply(duplicate)
@@ -338,6 +423,16 @@ struct Ninebot43Smoke {
         while try video.hasDatagram(timeoutMilliseconds: 0) { _ = try video.receive() }
         let continuedSending = try video.hasDatagram(timeoutMilliseconds: 750)
         try require(!continuedSending, "Still sending video after the timeout")
+        let snapshot = NinebotOutput.lastProjectionReport ?? ""
+        let ageFormat = CWL("距最近事件（秒）：新画面 {1}，仪表回应 {2}，有效电池读数 {3}", ["VIDEO", "REPLY", "BMS"])
+        var pattern = NSRegularExpression.escapedPattern(for: ageFormat)
+        for field in ["VIDEO", "REPLY", "BMS"] {
+            pattern = pattern.replacingOccurrences(of: field, with: #"[0-9]+[.,][0-9]"#)
+        }
+        try require(snapshot.range(of: pattern, options: .regularExpression) != nil, "Missing event ages in timeout report")
+        output.stop()
+        while try control.hasDatagram(timeoutMilliseconds: 0) { _ = try control.receive() }
+        try testFiveInchRecovery(localAddress: localAddress, frame: frame.data, video: video, control: control)
         print("PASS: the production 4.3-inch sender waits for a reply, produces 480×272 JPEGs and closes on loss of contact")
     }
 

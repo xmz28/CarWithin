@@ -116,6 +116,10 @@ final class NativeReceiver {
     var onVideoOutputState: ((String) -> Void)?
     var onFailure: (() -> Void)?
 
+    func setNinebotBMSReadingTime(_ uptime: TimeInterval?) {
+        queue.async { [weak self] in self?.ninebot.setLastBMSReading(uptime) }
+    }
+
     /// BMS updates are serialized with output startup; CoreGraphics images are
     /// immutable and reused by the instrument encoder until the next update.
     func setBMSOverlay(_ image: CGImage?, configuration: ANTBMSCardConfiguration) {
@@ -296,6 +300,7 @@ final class NativeReceiver {
             if let target = configuration.ninebotAddress {
                 let run = self.generation
                 self.ninebot.start(localAddress: configuration.address, targetAddress: target, mode: configuration.ninebotMode,
+                    repeatIdleMap: configuration.ninebotRepeatIdleMap,
                     onState: { [weak self] in self?.onNinebotState?($0) },
                     onLog: { [weak self] in self?.log($0) },
                     requestKeyframe: { [weak self] in self?.requestKeyFrame(reason: CWL("九号解码恢复")) },
@@ -695,7 +700,8 @@ final class NativeReceiver {
             if state.media == nil {
                 let media = CarPlayMediaSession(queue: queue, secret: secret, peerAddress: state.peerAddress,
                                                 audioEnabled: configuration.audioEnabled, hevc: configuration.videoCodec == .h265,
-                                                verifiedStreams: usesKoveVideoLifecycle ? state.verifiedStreams : nil)
+                                                verifiedStreams: usesKoveVideoLifecycle ? state.verifiedStreams : nil,
+                                                tracksOpeningPicture: configuration.ninebotAddress != nil)
                 media.onLog = { [weak self] in self?.log($0) }
                 if configuration.motorcycleProfile?.transport == .kove450RRH264 {
                     let run = generation

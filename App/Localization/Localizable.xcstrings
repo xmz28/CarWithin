@@ -1,6 +1,91 @@
 {
   "sourceLanguage" : "zh-Hans",
   "strings" : {
+  "距最近事件（秒）：新画面 {1}，仪表回应 {2}，有效电池读数 {3}": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Seconds since last event: fresh picture {1}, dashboard reply {2}, valid battery reading {3}"
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "距最近事件（秒）：新画面 {1}，仪表回应 {2}，有效电池读数 {3}"
+        }
+      }
+    }
+  },
+  "投屏端口正在使用，正在等待释放…": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Casting port in use. Waiting for it to become available…"
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "投屏端口正在使用，正在等待释放…"
+        }
+      }
+    }
+  },
+  "地图交替时加快静止画面重发": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Repeat still frames more often when maps alternate"
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "地图交替时加快静止画面重发"
+        }
+      }
+    }
+  },
+  "蚂蚁 BMS 实时数据中断，正在重连已选设备": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "ANT BMS readings stopped. Reconnecting to the selected device."
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "蚂蚁 BMS 实时数据中断，正在重连已选设备"
+        }
+      }
+    }
+  },
+  "配件识别已完成，iPhone 尚未允许启动 CarPlay。": {
+    "extractionState": "manual",
+    "localizations": {
+      "en": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "Accessory identification completed. The iPhone has not announced CarPlay availability."
+        }
+      },
+      "zh-Hans": {
+        "stringUnit": {
+          "state": "translated",
+          "value": "配件识别已完成，iPhone 尚未允许启动 CarPlay。"
+        }
+      }
+    }
+  },
   "网络或仪表设置已改变，请重新启动 CarPlay。": {
     "extractionState": "manual",
     "localizations": {

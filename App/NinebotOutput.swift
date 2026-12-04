@@ -42,8 +42,22 @@ final class NinebotOutput {
         return false
     }
 
+    typealias DecoderFactory = (Data, @escaping (CVPixelBuffer) -> Void, @escaping (Error) -> Void) throws -> TailingH264Decoder
+    private let makeDecoder: DecoderFactory
+    init(makeDecoder: @escaping DecoderFactory = TailingH264Decoder.init(configuration:output:failure:)) {
+        self.makeDecoder = makeDecoder
+    }
+
     private let queue = DispatchQueue(label: "CarWithin.ninebot", qos: .userInitiated)
     private var session: Session?
+
+    private var lastBMSReading: TimeInterval?
+
+    func setLastBMSReading(_ uptime: TimeInterval?) {
+        lastBMSReading = uptime
+        guard let session, session.usesJPEG else { return }
+        queue.async { session.lastBMSReading = uptime }
+    }
 
     private var bmsImage: CGImage?
     private var bmsConfiguration = ANTBMSCardConfiguration()
@@ -56,17 +70,18 @@ final class NinebotOutput {
 
     deinit { stop() }
 
-    func start(localAddress: String, targetAddress: String, mode: Mode, onState: @escaping (String) -> Void,
+    func start(localAddress: String, targetAddress: String, mode: Mode, repeatIdleMap: Bool = false, onState: @escaping (String) -> Void,
                onLog: @escaping (String) -> Void, requestKeyframe: @escaping () -> Void,
                currentWiFiAddress: (() -> String?)? = nil, waitsForNavigationAfterLoss: Bool = false, requestNavigation: (() -> Void)? = nil, onTransportRecovered: ((String) -> Void)? = nil) {
         stop()
-        let next = Session(queue: queue, mode: mode, targetAddress: targetAddress, onState: onState, onLog: onLog,
+        let next = Session(queue: queue, makeDecoder: makeDecoder, mode: mode, repeatIdleMap: repeatIdleMap, targetAddress: targetAddress, onState: onState, onLog: onLog,
                            requestKeyframe: requestKeyframe, currentWiFiAddress: currentWiFiAddress,
                            waitsForNavigationAfterLoss: waitsForNavigationAfterLoss, requestNavigation: requestNavigation,
                            onTransportRecovered: onTransportRecovered)
         session = next
-        let overlay = bmsImage, configuration = bmsConfiguration
+        let overlay = bmsImage, configuration = bmsConfiguration, readingTime = lastBMSReading
         queue.async {
+            next.lastBMSReading = readingTime
             next.setBMSOverlay(overlay, configuration: configuration)
             next.start(localAddress)
         }
@@ -91,6 +106,7 @@ final class NinebotOutput {
 
     private final class Session: @unchecked Sendable {
         let queue: DispatchQueue
+        let makeDecoder: DecoderFactory
         let mode: Mode
         var sevenInch: Bool { mode == .sevenInch }
         var usesJPEG: Bool { mode == .fourThreeInch }
@@ -126,6 +142,7 @@ final class NinebotOutput {
         private var jpegTimestamp: UInt32 = 0
         private var jpegFramesSent = 0
         private var jpegFramesDropped = 0
+        private var lastJPEGBytes = 0
         private var pendingJPEGInputTime: TimeInterval?
         private var lastJPEGDeliveryMS: Int?
         private var lastJPEGReport = 0.0
@@ -137,6 +154,8 @@ final class NinebotOutput {
         private var encoder: H264Encoder?
         private var parameters = VideoParameterSets(codec: .h264)
         private var waitingForIDR = true
+        private var decoderRetry: DispatchWorkItem?
+        private var pendingIDR: (data: Data, inputTime: TimeInterval?, missedPicture: Bool)?
         private var latest: CVPixelBuffer?
         private let canvas = InstrumentVideoCanvas()
         private var fresh = false
@@ -152,6 +171,10 @@ final class NinebotOutput {
         private var nextVideoFrame = 0.0
         private var jpegSendScheduled = false
         private var status = ""
+        var lastBMSReading: TimeInterval?
+        private var lastDecodedFrame: TimeInterval?
+        private var lastHeartbeatReceived: TimeInterval?
+        private let repeatIdleMap: Bool
 
         func setBMSOverlay(_ image: CGImage?, configuration: ANTBMSCardConfiguration) {
             canvas.setBMSOverlay(image, configuration: configuration)
@@ -159,12 +182,14 @@ final class NinebotOutput {
             scheduleFreshJPEG()
         }
 
-        init(queue: DispatchQueue, mode: Mode, targetAddress: String,
+        init(queue: DispatchQueue, makeDecoder: @escaping DecoderFactory, mode: Mode, repeatIdleMap: Bool, targetAddress: String,
              onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
              requestKeyframe: @escaping () -> Void, currentWiFiAddress: (() -> String?)?,
              waitsForNavigationAfterLoss: Bool, requestNavigation: (() -> Void)?, onTransportRecovered: ((String) -> Void)?) {
             self.queue = queue
+            self.makeDecoder = makeDecoder
             self.mode = mode
+            self.repeatIdleMap = mode == .fiveInch && repeatIdleMap
             self.targetAddress = targetAddress
             self.currentWiFiAddress = currentWiFiAddress
             self.waitsForNavigationAfterLoss = waitsForNavigationAfterLoss
@@ -319,22 +344,27 @@ final class NinebotOutput {
                 var picture: [Data] = []
                 for unit in try AnnexB.units(in: data) {
                     if VideoCodec.h264.parameterSet(unit) != nil {
-                        if parameters.absorb(unit) { waitingForIDR = true }
+                        if parameters.absorb(unit) {
+                            waitingForIDR = true
+                            pendingIDR = nil
+                        }
                     } else { picture.append(unit) }
                 }
-                if waitingForIDR {
-                    // Throttle rebuilds while VideoToolbox is unavailable during a lock transition.
-                    guard parameters.isComplete, keyframe, !picture.isEmpty else { return }
-                    guard ProcessInfo.processInfo.systemUptime - lastCodecFailure >= 0.5 else {
-                        requestKeyframe()
-                        return
+                if decoderRetry != nil {
+                    if keyframe, parameters.isComplete {
+                        pendingIDR = (data, inputTime, false)
+                    } else if picture.contains(where: { (1...5).contains(VideoCodec.h264.nalType($0) ?? 0) }) {
+                        pendingIDR?.missedPicture = true
                     }
+                    return
+                }
+                if waitingForIDR {
+                    guard parameters.isComplete, keyframe, !picture.isEmpty else { return }
                     decoder?.invalidate()
-                    decoder = try TailingH264Decoder(configuration: parameters.decoderConfigurationRecord(),
-                        output: { [weak self] image in
+                    decoder = try makeDecoder(parameters.decoderConfigurationRecord(), { [weak self] image in
                             guard let self else { return }
                             self.lock.withLock { self.decoded = image }
-                        }, failure: { [weak self] error in
+                        }, { [weak self] error in
                             guard let self else { return }
                             self.lock.withLock { self.decodeError = error }
                         })
@@ -350,6 +380,7 @@ final class NinebotOutput {
                 }
                 if let error { throw error }
                 if let image {
+                    lastDecodedFrame = inputTime
                     latest = image
                     fresh = true
                     pendingJPEGInputTime = lastReply == nil ? nil : inputTime
@@ -361,8 +392,33 @@ final class NinebotOutput {
                 lock.withLock { decoded = nil; decodeError = nil }
                 waitingForIDR = true
                 logCodecFailure(CWL("解码"), error)
-                requestKeyframe()
+                scheduleDecoderRetry()
             }
+        }
+
+        // Keep one starting picture while VideoToolbox settles after an interruption.
+        // A stationary map may supply a single IDR and then no more video.
+        private func scheduleDecoderRetry() {
+            guard decoderRetry == nil else { return }
+            let work = DispatchWorkItem { [weak self] in
+                guard let self else { return }
+                self.decoderRetry = nil
+                let pending = self.pendingIDR
+                self.pendingIDR = nil
+                guard self.lock.withLock({ !self.cancelled && self.acceptingFrames }) else { return }
+                if let pending {
+                    self.decode(pending.data, keyframe: true, inputTime: pending.inputTime)
+                }
+                // Displaying the saved IDR is safe. Subsequent deltas need an unbroken chain.
+                let needsAnotherKeyframe = pending?.missedPicture ?? true
+                if needsAnotherKeyframe, self.decoderRetry == nil {
+                    self.waitingForIDR = true
+                    self.requestKeyframe()
+                }
+            }
+            decoderRetry = work
+            queue.asyncAfter(deadline: .now() + 0.5, execute: work)
+            requestKeyframe()
         }
 
         private func tick() {
@@ -410,6 +466,7 @@ final class NinebotOutput {
                             confirmTransportRecovery()
                             recoveryAttempt = 0
                             lastReply = sentAt
+                            lastHeartbeatReceived = now
                         } else {
                             if lastReply == nil { onLog("九号 5 寸收到 RTCP 回应 #\(reply)") }
                             confirmTransportRecovery()
@@ -419,6 +476,10 @@ final class NinebotOutput {
                     }
                 }
                 if usesJPEG {
+                    if now - lastJPEGReport >= 5 {
+                        lastJPEGReport = now
+                        onLog(saveJPEGReport(status))
+                    }
                     guard let lastReply else {
                         if now - origin >= Self.jpegReplyTimeout {
                             if waitsForNavigationAfterLoss && waitingForRecoveryReply {
@@ -466,14 +527,16 @@ final class NinebotOutput {
                     }
                     guard kcp.canAcceptFrame, now >= nextVideoFrame else { return }
                 }
-                guard !waitingForRecoveryReply, let latest, fresh || now - lastFrame >= 0.5 else { return }
+                let repeatForMap = repeatIdleMap && now - (lastReply ?? -.infinity) < 4
+                guard !waitingForRecoveryReply, let latest, fresh || now - lastFrame >= (repeatForMap ? 0.2 : 0.5) else { return }
+                let idleKeyframe = repeatForMap && !fresh
                 if sevenInch {
                     let interval = 1 / Double(NinebotOutput.sevenInchFormat.fps)
                     nextVideoFrame = max(nextVideoFrame, now - interval / 2) + interval
                 }
                 lastFrame = now
                 fresh = false
-                guard let frame = encode(latest, at: now) else { return }
+                guard let frame = encode(latest, at: now, forceKeyframe: idleKeyframe) else { return }
                 let timestamp = UInt32(truncatingIfNeeded: Int64(now * 1_000))
                 let packets = packetizer.packets(for: frame.data, timestampMilliseconds: timestamp,
                                                 isKeyframe: frame.isKeyframe, repeatKeyframe: false)
@@ -553,6 +616,7 @@ final class NinebotOutput {
                 return
             }
             jpegTimestamp = UInt32(truncatingIfNeeded: Self.unixMilliseconds)
+            lastJPEGBytes = jpeg.count
             let packets = try jpegPacketizer.packets(for: jpeg, timestamp: jpegTimestamp)
             do {
                 for packet in packets {
@@ -564,29 +628,36 @@ final class NinebotOutput {
                 if let inputTime {
                     lastJPEGDeliveryMS = Int(((ProcessInfo.processInfo.systemUptime - inputTime) * 1_000).rounded())
                 }
-            } catch let error as NinebotSocketError where error.isTransient {
+            } catch let error as NinebotSocketError where error.isTransient || (!waitsForNavigationAfterLoss && error.isRoutingError) {
+                // A short Wi-Fi interruption can affect video before heartbeat expiry.
+                // Drop this JPEG; the heartbeat gate still stops output on sustained loss.
                 jpegFramesDropped += 1
-            }
-            if now - lastJPEGReport >= 5 {
-                lastJPEGReport = now
-                saveJPEGReport(status)
-                onLog(CWL("九号 4.3 寸 JPEG：已发送 {1} 帧，发送丢弃 {2} 帧，当前 {3} 字节", [String(describing: jpegFramesSent), String(describing: jpegFramesDropped), String(describing: jpeg.count)]))
             }
         }
 
-        private func saveJPEGReport(_ state: String) {
+        @discardableResult
+        private func saveJPEGReport(_ state: String) -> String {
+            let now = ProcessInfo.processInfo.systemUptime
+            func secondsSince(_ event: TimeInterval?) -> String {
+                event.map { String(format: "%.1f", max(0, now - $0)) } ?? "—"
+            }
             let time = DateFormatter.localizedString(from: Date(), dateStyle: .short, timeStyle: .medium)
             let counts = CWL("手机已发送 {1} 帧，丢弃 {2} 帧。", [String(jpegFramesSent), String(jpegFramesDropped)])
-            var lines = [time, state, counts]
+            let ages = CWL("距最近事件（秒）：新画面 {1}，仪表回应 {2}，有效电池读数 {3}", [
+                secondsSince(lastDecodedFrame), secondsSince(lastHeartbeatReceived), secondsSince(lastBMSReading)
+            ])
+            var lines = [time, state, counts, ages]
             if let lastJPEGDeliveryMS {
                 lines.append(CWL("最近新画面：手机收到至发出 {1} ms", [String(lastJPEGDeliveryMS)]))
             }
             UserDefaults.standard.set(lines.joined(separator: "\n"), forKey: NinebotOutput.reportKey)
+            let packetStats = CWL("九号 4.3 寸 JPEG：已发送 {1} 帧，发送丢弃 {2} 帧，当前 {3} 字节", [String(jpegFramesSent), String(jpegFramesDropped), String(lastJPEGBytes)])
+            return [packetStats, ages].joined(separator: " ")
         }
 
         private static var unixMilliseconds: UInt64 { UInt64(Date().timeIntervalSince1970 * 1_000) }
 
-        private func encode(_ image: CVPixelBuffer, at now: Double) -> H264EncodedFrame? {
+        private func encode(_ image: CVPixelBuffer, at now: Double, forceKeyframe: Bool) -> H264EncodedFrame? {
             do {
                 if encoder == nil {
                     guard now - lastCodecFailure >= 0.5 else { return nil }
@@ -600,7 +671,7 @@ final class NinebotOutput {
                 }
                 guard let encoder else { return nil }
                 try encoder.encode(try fittedImage(image), presentationTime: CMTime(seconds: now, preferredTimescale: 1_000_000),
-                                   forceKeyframe: now - lastKeyframe >= 0.5)
+                                   forceKeyframe: forceKeyframe || now - lastKeyframe >= 0.5)
                 encoder.complete()
                 let result = lock.withLock {
                     defer { encoded = nil }
@@ -653,6 +724,9 @@ final class NinebotOutput {
                 acceptingFrames = false
                 return wasOpen
             }) else { return }
+            decoderRetry?.cancel()
+            decoderRetry = nil
+            pendingIDR = nil
             timer?.cancel()
             timer = nil
             if usesJPEG {
