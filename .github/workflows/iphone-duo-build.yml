@@ -1,0 +1,138 @@
+name: iPhone Duo 适配构建
+
+# 用 iOS 27.1 SDK 编译 CarWithin 的 iPhone Duo 适配分支，产出未签名 IPA。
+# 用法：Actions 页面点 "Run workflow"，或推送到本分支自动触发。
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - iphone-duo-adaptation
+
+jobs:
+  build-ipa:
+    # xcode-27 是 Apple Silicon 镜像（macOS 27）。它包含 Xcode 27.1，
+    # 但默认选中的是 27.0，所以下面必须显式切换工具链。
+    runs-on: xcode-27
+    timeout-minutes: 45
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 选定 Xcode 27.1
+        run: |
+          set -euo pipefail
+          # 镜像里可能同时有 27.0 和 27.1，优先选 27.1，找不到就退回默认。
+          candidates=()
+          while IFS= read -r p; do candidates+=("$p"); done < <(
+            ls -d /Applications/Xcode_27.1*.app 2>/dev/null | sort -r
+          )
+          if [ ${#candidates[@]} -eq 0 ]; then
+            echo "::warning::未找到 Xcode 27.1，使用镜像默认 Xcode。"
+            xcodebuild -version
+          else
+            sudo xcode-select -s "${candidates[0]}"
+            echo "已切换到 ${candidates[0]}"
+          fi
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: 确认 SDK 为 27.1
+        run: |
+          set -euo pipefail
+          sdk="$(xcrun --sdk iphoneos --show-sdk-version)"
+          echo "iphoneos SDK = $sdk"
+          case "$sdk" in
+            27.1*) echo "SDK 满足 iPhone Duo 适配要求" ;;
+            *) echo "::warning::SDK 为 $sdk，不是 27.1。Duo 完整效果需要 27.1 SDK。" ;;
+          esac
+
+      - name: 生成 Xcode 工程
+        run: |
+          set -euo pipefail
+          # project.pbxproj 是 Tools/generate_project.py 的产物，必须在 macOS 上重新生成。
+          python3 Tools/generate_project.py
+          echo "--- 确认适配层已进入编译源 ---"
+          # grep -c 计数为 0 时退出码非 0，set -e 会中断，这里显式判断。
+          count="$(grep -c "App/DuoAdaptation.swift" TDSCarKit.xcodeproj/project.pbxproj || true)"
+          echo "引用数: $count"
+          if [ "$count" -eq 0 ]; then
+            echo "::error::DuoAdaptation.swift 未进入工程，适配层不会参与编译"
+            exit 1
+          fi
+
+      - name: 构建未签名 App
+        run: |
+          set -uo pipefail
+          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
+            -configuration Release -sdk iphoneos \
+            -derivedDataPath build/source \
+            CODE_SIGN_IDENTITY=- CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO CODE_SIGN_ENTITLEMENTS= \
+            build 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ] || grep -q "^\*\* BUILD FAILED \*\*" build.log; then
+            echo "::error::构建失败（xcodebuild 退出码 $status）"
+            echo "=========== 错误摘要 ==========="
+            grep -E "error:|fatal error|Undefined symbol|no such module|BUILD FAILED" build.log \
+              | head -40 || true
+            echo "=========== 结尾 60 行 ==========="
+            tail -60 build.log
+            exit 1
+          fi
+
+      - name: 打包 IPA
+        run: |
+          set -euo pipefail
+          app_path="$(find build/source/Build/Products -maxdepth 2 -name 'TDSCarKit.app' -type d | head -1)"
+          if [ -z "$app_path" ]; then
+            echo "::error::未找到 TDSCarKit.app"
+            exit 1
+          fi
+          echo "App: $app_path"
+          mkdir -p Payload
+          cp -R "$app_path" Payload/
+          # 未签名包不需要签名步骤；Info.plist 保持构建产物原样。
+          zip -qry CarWithin-duo-unsigned.ipa Payload
+          rm -rf Payload
+          ls -lh CarWithin-duo-unsigned.ipa
+
+      - name: 确认 Duo 适配已编入
+        run: |
+          set -euo pipefail
+          # 校验产物里确实带上适配层与 27.1 SDK，而不是旧构建。
+          rm -rf verify && mkdir -p verify
+          unzip -q CarWithin-duo-unsigned.ipa -d verify
+          app="verify/Payload/TDSCarKit.app"
+          echo "--- DTSDKName ---"
+          /usr/libexec/PlistBuddy -c 'Print :DTSDKName' "$app/Info.plist" || true
+          echo "--- MinimumOSVersion ---"
+          /usr/libexec/PlistBuddy -c 'Print :MinimumOSVersion' "$app/Info.plist" || true
+          echo "--- 适配层符号 ---"
+          # strings 在 pipefail 下可能因 SIGPIPE 非零退出，这里用临时文件判断。
+          strings "$app/TDSCarKit" > symbols.txt || true
+          if grep -q "DuoAdaptation" symbols.txt; then
+            echo "DuoAdaptation 已编入二进制"
+          else
+            echo "::error::未找到 DuoAdaptation，适配层可能未参与编译"
+            exit 1
+          fi
+
+      - name: 上传 IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: CarWithin-duo-unsigned-ipa
+          path: CarWithin-duo-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 30
+
+      # 失败时也保留日志，便于定位编译错误。
+      - name: 上传构建日志
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: build-log
+          path: build.log
+          if-no-files-found: ignore
+          retention-days: 7

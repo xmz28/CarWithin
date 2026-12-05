@@ -91,6 +91,9 @@ add('resources', f'isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; f
 add('frameworks', 'isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0;')
 common = {
 'PRODUCT_NAME':'TDSCarKit', 'PRODUCT_BUNDLE_IDENTIFIER':'local.tds.carkit', 'SWIFT_VERSION':'5.0',
+# iPhone Duo 适配：最低部署目标保持 16.0，不缩小现有系统支持范围；
+# Duo 的保留区域 API 全部用 #available(iOS 27.1, *) 守卫，
+# 需用 Xcode 27.1 / iOS 27.1 SDK 构建才能获得完整内屏体验。
 'IPHONEOS_DEPLOYMENT_TARGET':'16.0', 'MACOSX_DEPLOYMENT_TARGET':'13.3', 'TARGETED_DEVICE_FAMILY':'1,2',
 'SDKROOT':'iphoneos','SUPPORTED_PLATFORMS':'iphoneos iphonesimulator macosx', 'SUPPORTS_MACCATALYST':'YES',
 'SUPPORTS_MAC_DESIGNED_FOR_IPHONE_IPAD':'YES', 'DERIVE_MACCATALYST_PRODUCT_BUNDLE_IDENTIFIER':'NO',

@@ -518,6 +518,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var fullscreenConstraints: [NSLayoutConstraint] = []
     private var sessionHasVehicleButton = false
     private weak var fullscreenExitButton: UIButton?
+    /// iPhone Duo：全屏退出按钮的 leading 常量，用于避开折痕与摄像头。
+    private var fullscreenExitLeadingConstraint: NSLayoutConstraint?
     private var fullscreenFadeTimer: Timer?
     override var prefersStatusBarHidden: Bool { fullscreenContainer != nil }
     override var prefersHomeIndicatorAutoHidden: Bool { fullscreenContainer != nil }
@@ -1723,7 +1725,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             config.ninebotMode = mode
         }
         if outputMode.usesInstrumentWiFi {
-            let screen = view.window?.screen ?? UIScreen.main
+            // iPhone Duo：UIScreen.main 自 iOS 26 起已废弃，双屏设备上语义有歧义。
+            // 这里只用当前窗口所在屏幕；取不到时按 0 处理，由下游走自身默认值。
+            let screen = view.window?.screen
             let orientation = view.window?.windowScene?.interfaceOrientation
             let rotation: Int
             switch orientation {
@@ -1735,7 +1739,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             config.tailingPhoneInfo = TailingPhoneInfo(package: Bundle.main.bundleIdentifier ?? "CarWithin",
                 versionCode: Int(Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "0") ?? 0,
                 model: UIDevice.current.model, systemVersion: UIDevice.current.systemVersion,
-                width: Int(screen.bounds.width * screen.scale), height: Int(screen.bounds.height * screen.scale), rotation: rotation)
+                width: Int((screen?.bounds.width ?? 0) * (screen?.scale ?? 0)), height: Int((screen?.bounds.height ?? 0) * (screen?.scale ?? 0)), rotation: rotation)
         }
         if outputMode == .tailing {
             config.tailingAddress = (tailingAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1769,7 +1773,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         view.endEditing(true)
         NSLayoutConstraint.deactivate(inlineVideoConstraints)
         videoSurface.removeFromSuperview()
-        let container = UIView(); container.backgroundColor = .black; container.translatesAutoresizingMaskIntoConstraints = false
+        // iPhone Duo：用带约束回调的容器，折叠状态变化时自动重新避让浮层控件。
+        let container = DuoFullscreenContainer(); container.backgroundColor = .black; container.translatesAutoresizingMaskIntoConstraints = false
+        container.onUpdateConstraints = { [weak self] in self?.updateFullscreenExitButtonPlacement() }
         fullscreenContainer = container; view.addSubview(container); container.addSubview(videoSurface)
         videoSurface.translatesAutoresizingMaskIntoConstraints = false
         fullscreenConstraints = [container.leadingAnchor.constraint(equalTo: view.leadingAnchor),
@@ -1808,13 +1814,40 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         container.addSubview(exit)
         fullscreenExitButton = exit
 
+        // iPhone Duo：安全区不包含折痕与摄像头，退出按钮是全屏时唯一浮在画面上的
+        // 可交互控件，落在折痕上会点不准。这里留一个可调的 leading 常量，
+        // 非 Duo 设备上恒为 8，行为不变。
+        let leading = exit.leadingAnchor.constraint(equalTo: container.safeAreaLayoutGuide.leadingAnchor, constant: 8)
+        fullscreenExitLeadingConstraint = leading
         let constraints = [
             exit.widthAnchor.constraint(equalToConstant: 44), exit.heightAnchor.constraint(equalToConstant: 44),
             exit.topAnchor.constraint(equalTo: container.safeAreaLayoutGuide.topAnchor, constant: 8),
-            exit.leadingAnchor.constraint(equalTo: container.safeAreaLayoutGuide.leadingAnchor, constant: 8)]
+            leading]
         NSLayoutConstraint.activate(constraints)
         fullscreenConstraints += constraints
+        // iPhone Duo：新建的约束需要走一次约束更新，才能应用折叠区避让。
+        container.setNeedsUpdateConstraints()
         refreshFullscreenExitButton()
+    }
+
+    /// iPhone Duo：把全屏退出按钮推到折叠区与摄像头之外。
+    ///
+    /// 只调整 leading 常量，不改按钮大小与层级；没有生效的保留区域时恢复为 8。
+    /// 由 `DuoFullscreenContainer` 在 `updateConstraints` 中调用，
+    /// UIKit 会在折叠状态变化时自动重跑该方法。
+    private func updateFullscreenExitButtonPlacement() {
+        guard let constraint = fullscreenExitLeadingConstraint, let container = fullscreenContainer else { return }
+        let safe = container.safeAreaLayoutGuide.layoutFrame
+        let buttonFrame = CGRect(x: safe.minX + constraint.constant, y: safe.minY + 8, width: 44, height: 44)
+        let regions = DuoAdaptation.activeDivisions(in: container) + DuoAdaptation.activeOcclusions(in: container)
+        guard let hit = regions.first(where: { $0.intersects(buttonFrame) }) else {
+            if constraint.constant != 8 { constraint.constant = 8 }
+            return
+        }
+        // 折叠区或摄像头挡住了按钮：把它移到该区域右侧，仍留在安全区内。
+        let shifted = min(hit.maxX + 8, safe.maxX - 44)
+        let resolved = max(shifted, safe.minX + 8)
+        if constraint.constant != resolved { constraint.constant = resolved }
     }
     private func refreshFullscreenExitButton() {
         guard let exit = fullscreenExitButton else { return }
@@ -1842,6 +1875,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         fullscreenFadeTimer?.invalidate()
         fullscreenFadeTimer = nil
         fullscreenExitButton = nil
+        fullscreenExitLeadingConstraint = nil
         UIView.performWithoutAnimation {
             NSLayoutConstraint.deactivate(fullscreenConstraints)
             fullscreenConstraints = []
