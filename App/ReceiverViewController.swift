@@ -1467,6 +1467,15 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         videoHeight.priority = .defaultLow
         videoHeight.isActive = true
     }
+    @objc private func controlCenterKeepAliveChanged() {
+        UserDefaults.standard.set(controlCenterKeepAliveSwitch.isOn, forKey: "controlCenterKeepAlive")
+        if controlCenterKeepAliveSwitch.isOn {
+            if !running { keepAlive.start() }
+        } else if !running {
+            keepAlive.stop()
+        }
+    }
+
     @objc private func keepAliveChanged() {
         UserDefaults.standard.set(keepAliveSwitch.isOn, forKey: "backgroundKeepAlive")
         if !keepAliveSwitch.isOn { keepAlive.stop() }
@@ -2921,7 +2930,9 @@ extension ReceiverViewController {
         pictureInPictureTiming.selectedSegmentIndex = defaults.object(forKey: "pictureInPictureTiming") as? Int ?? (legacyPiPEnabled ? 1 : 0)
         pictureInPictureTiming.addTarget(self, action: #selector(pictureInPictureTimingChanged), for: .valueChanged)
         keepAliveSwitch.isOn = defaults.object(forKey: "backgroundKeepAlive") as? Bool ?? true
+        controlCenterKeepAliveSwitch.isOn = defaults.bool(forKey: "controlCenterKeepAlive")
         keepAliveSwitch.addTarget(self, action: #selector(keepAliveChanged), for: .valueChanged)
+        controlCenterKeepAliveSwitch.addTarget(self, action: #selector(controlCenterKeepAliveChanged), for: .valueChanged)
         let savedOutput = defaults.object(forKey: "headUnitOutputV2") as? Int
         let previousOutput = defaults.object(forKey: "headUnitOutput") as? Int
         let legacyOutput: HeadUnitOutput = defaults.bool(forKey: "carLifeEnabled") ? .carLife : .browser
@@ -3508,6 +3519,7 @@ extension ReceiverViewController {
                 ]),
                 SettingsSection(CWL("后台与画中画"), footer: CWL("锁屏前，请在 iPhone「设置 › 通用 › CarPlay › CarWithin」中打开「锁定时允许 CarPlay」。后台运行会增加耗电。画中画仅显示实时画面。离开 App 时自动开启需打开 iPhone「设置 › 通用 › 画中画」中的自动选项。"), [
                     .control(CWL("锁屏与后台继续运行"), icon: ("lock.fill", .systemPurple), keepAliveSwitch),
+                    .control(CWL("锁屏控制常驻"), icon: ("dot.radiowaves.left.and.right", .systemIndigo), controlCenterKeepAliveSwitch),
                     .control(CWL("画中画开启时机"), icon: ("pip.fill", .systemIndigo), pictureInPictureTiming)
                 ]),
                 SettingsSection(CWL("支持"), [
