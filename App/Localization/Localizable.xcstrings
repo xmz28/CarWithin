@@ -24453,6 +24453,448 @@
           }
         }
       }
+    },
+    "0x4301 参数 ID：%@": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0x4301 parameter IDs: %@"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "0x4301 参数 ID：%@"
+          }
+        }
+      }
+    },
+    "CarPlay 控制连接未建立：iOS 未确认无线 CarPlay，或未回连 {1}:{2}。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CarPlay control connection was not established: iOS did not confirm wireless CarPlay or did not reconnect to {1}:{2}."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CarPlay 控制连接未建立：iOS 未确认无线 CarPlay，或未回连 {1}:{2}。"
+          }
+        }
+      }
+    },
+    "Erya · JPEG · 480×640 · TCP 11111 / 11113": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erya · JPEG · 480×640 · TCP 11111 / 11113"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erya · JPEG · 480×640 · TCP 11111 / 11113"
+          }
+        }
+      }
+    },
+    "iOS 已报告 CarPlay 可用，等待无线 CarPlay 启用确认（0x4E0D）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS reported CarPlay availability; waiting for wireless CarPlay confirmation (0x4E0D)."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS 已报告 CarPlay 可用，等待无线 CarPlay 启用确认（0x4E0D）"
+          }
+        }
+      }
+    },
+    "iOS 已确认无线 CarPlay，已向 {1}（{2}:{3}）请求会话": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS confirmed wireless CarPlay; requested a session on {1} ({2}:{3})."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS 已确认无线 CarPlay，已向 {1}（{2}:{3}）请求会话"
+          }
+        }
+      }
+    },
+    "iOS 已确认无线 CarPlay，已请求在 {1}:{2} 启动会话": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS confirmed wireless CarPlay; requested a session at {1}:{2}."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS 已确认无线 CarPlay，已请求在 {1}:{2} 启动会话"
+          }
+        }
+      }
+    },
+    "iOS 无线 CarPlay 状态：{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS wireless CarPlay status: {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS 无线 CarPlay 状态：{1}"
+          }
+        }
+      }
+    },
+    "iOS 设备传输标识：{1}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS device transport identifier: {1}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iOS 设备传输标识：{1}"
+          }
+        }
+      }
+    },
+    "下发 CarPlay 会话（第 {1} 次）：仅无线属性，SSID={2}，信道={3}，配件地址 {4}:{5}，AirPlay 公钥 {6}": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending CarPlay session (attempt {1}): wireless attributes only, SSID={2}, channel={3}, accessory {4}:{5}, AirPlay public key {6}"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下发 CarPlay 会话（第 {1} 次）：仅无线属性，SSID={2}，信道={3}，配件地址 {4}:{5}，AirPlay 公钥 {6}"
+          }
+        }
+      }
+    },
+    "下发无线识别：Bluetooth + WirelessCarPlay（{1}），不声明 USBHost": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sending wireless identification: Bluetooth + WirelessCarPlay ({1}), without USBHost."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "下发无线识别：Bluetooth + WirelessCarPlay（{1}），不声明 USBHost"
+          }
+        }
+      }
+    },
+    "南方飞戈 150": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nanfang Feige 150"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "南方飞戈 150"
+          }
+        }
+      }
+    },
+    "南方飞戈 150 走 Erya 投屏，与官方「南方智行」使用同一套 SDK。先在仪表打开「手机互联 / 投屏」并停在等待页，iPhone 加入车机 Wi-Fi，再启动 CarPlay。默认车机 192.168.1.1：画面 11111、控制 11113。测试前请强制停止官方「南方智行」，避免其占用车机连接。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "The Nanfang Feige 150 uses Erya projection, the same SDK as the official “Nanfang Zhixing” app. Open “Phone Link / Projection” on the instrument and leave it waiting, join the instrument Wi-Fi on the iPhone, then start CarPlay. Default instrument address: 192.168.1.1; video 11111, control 11113. Force-stop the official app before testing so it does not occupy the instrument connection."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "南方飞戈 150 走 Erya 投屏，与官方「南方智行」使用同一套 SDK。先在仪表打开「手机互联 / 投屏」并停在等待页，iPhone 加入车机 Wi-Fi，再启动 CarPlay。默认车机 192.168.1.1：画面 11111、控制 11113。测试前请强制停止官方「南方智行」，避免其占用车机连接。"
+          }
+        }
+      }
+    },
+    "无法生成占位帧": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unable to generate a placeholder frame."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无法生成占位帧"
+          }
+        }
+      }
+    },
+    "无线 CarPlay 状态缺少参数 0": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wireless CarPlay status is missing parameter 0."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "无线 CarPlay 状态缺少参数 0"
+          }
+        }
+      }
+    },
+    "正在自检 {1}…": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Testing {1}…"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "正在自检 {1}…"
+          }
+        }
+      }
+    },
+    "端口自检": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Port test"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "端口自检"
+          }
+        }
+      }
+    },
+    "认证或识别完成前收到 Wi-Fi 配置请求": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Received a Wi-Fi configuration request before authentication or identification completed."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "认证或识别完成前收到 Wi-Fi 配置请求"
+          }
+        }
+      }
+    },
+    "请先停止投屏再自检。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Stop projection before running the port test."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先停止投屏再自检。"
+          }
+        }
+      }
+    },
+    "请先填写仪表 IP。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter the instrument IP first."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请先填写仪表 IP。"
+          }
+        }
+      }
+    },
+    "请在 iPhone 上允许使用无线 CarPlay": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Allow wireless CarPlay on the iPhone."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请在 iPhone 上允许使用无线 CarPlay"
+          }
+        }
+      }
+    },
+    "请输入 1–65535 范围内的辅助端口。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enter an auxiliary port in the range 1–65535."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "请输入 1–65535 范围内的辅助端口。"
+          }
+        }
+      }
+    },
+    "已发送旧版 Wi-Fi 配置（0x5703），继续等待 0x4300 / 0x4E0D 后启动会话": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sent legacy Wi-Fi configuration (0x5703); waiting for 0x4300 / 0x4E0D before starting the session."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "已发送旧版 Wi-Fi 配置（0x5703），继续等待 0x4300 / 0x4E0D 后启动会话"
+          }
+        }
+      }
+    },
+    "辅助": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auxiliary"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辅助"
+          }
+        }
+      }
+    },
+    "辅助 TCP 端口": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auxiliary TCP port"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "辅助 TCP 端口"
+          }
+        }
+      }
+    },
+    "飞戈：先开仪表投屏页，再启动；端口不确定时点「端口自检」。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Feige: open the instrument projection page first, then start. If unsure about the ports, tap “Port test”."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "飞戈：先开仪表投屏页，再启动；端口不确定时点「端口自检」。"
+          }
+        }
+      }
+    },
+    "控制": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Control"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "控制"
+          }
+        }
+      }
     }
   },
   "version" : "1.0"

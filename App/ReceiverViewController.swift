@@ -210,6 +210,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let motorcycleAddressField = UITextField()
     private let eryaVideoPortField = UITextField()
     private let eryaControlPortField = UITextField()
+    /// 飞戈官方 App 同时使用第三条 Erya 通道；仅用于端口自检。
+    private let eryaAuxPortField = UITextField()
     private var motorcycleLoadedAddressKey: String?
     private var motorcycleScanner: ThinkerRideBLE?
     private var motorcycleScanGeneration = 0
@@ -364,8 +366,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         case zeehoAE6 = 51
         case wuyangNWG150 = 52
         case ufr150vvl = 53
+        case feige150 = 54
         // Display order is independent of the persisted raw values above.
-        static let menuOrder: [Self] = [.browser, .carLife, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelliTRK, .vogeDS800X, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
+        static let menuOrder: [Self] = [.browser, .carLife, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelliTRK, .vogeDS800X, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .feige150, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
         var menuIndex: Int { Self.menuOrder.firstIndex(of: self)! }
         var isZXMoto: Bool { self == .zxmoto25 || self == .zxmoto26 }
         var zxmotoPresetAddress: String? {
@@ -434,6 +437,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             case .kove450Rally: return .kove450Rally
             case .kove800X: return .kove800X
             case .koveInstrument: return .koveInstrument
+            case .feige150: return .feige150
             case .kove450RRManIsland2: return .kove450RRManIsland2
             case .shouqu: return .shouqu
             case .shouqu5: return .shouqu5
@@ -1706,6 +1710,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             if profile.usesEryaPorts {
                 config.eryaVideoPort = UInt16(eryaVideoPortField.text ?? "") ?? 0
                 config.eryaControlPort = UInt16(eryaControlPortField.text ?? "") ?? 0
+                config.eryaAuxPort = UInt16(eryaAuxPortField.text ?? "") ?? 0
             }
             config.motorcycleAddress = (motorcycleAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             config.motorcycleBluetoothID = UserDefaults.standard.string(forKey: motorcycleBluetoothKey).flatMap(UUID.init(uuidString:))
@@ -2581,7 +2586,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         zeehoSEPlusCanvasControl.isEnabled = value
         zeehoSEPlusVideoModeControl.isEnabled = value
         motorcycleAddressField.isEnabled = value
-        eryaVideoPortField.isEnabled = value; eryaControlPortField.isEnabled = value
+        eryaVideoPortField.isEnabled = value; eryaControlPortField.isEnabled = value; eryaAuxPortField.isEnabled = value
         zeehoAE4iFrameRateControl.isEnabled = value
         zeehoAE4iBitrateControl.isEnabled = value
         zeehoAE4iEncodeProfileControl.isEnabled = value
@@ -2932,7 +2937,7 @@ extension ReceiverViewController {
         zeehoAE4iEncodeProfileControl.selectedSegmentIndex = ZeehoEncodeProfile.allCases.firstIndex(of: savedAE4iProfile) ?? 0
         zeehoAE4iEncodeProfileControl.addTarget(self, action: #selector(zeehoAE4iSettingsChanged), for: .valueChanged)
         zeehoSEPlusVideoModeControl.addTarget(self, action: #selector(zeehoVideoSettingsChanged), for: .valueChanged)
-        for field in [eryaVideoPortField, eryaControlPortField] {
+        for field in [eryaVideoPortField, eryaControlPortField, eryaAuxPortField] {
             field.keyboardType = .numberPad
             field.addTarget(self, action: #selector(saveMotorcycleAddress), for: .editingDidEnd)
         }
@@ -2986,7 +2991,7 @@ extension ReceiverViewController {
         }
         nameField.addTarget(self, action: #selector(receiverNameChanged), for: .editingDidEnd)
         channelField.keyboardType = .numberPad
-        [nameField, ipField, ssidField, passwordField, channelField, carLifeAddressField, tailingAddressField, zxmotoAddressField, zxmotoPortField, ninebotAddressField, ninebot43AddressField, zeehoAddressField, zeehoSEPlusAddressField, qjZeehoAddressField, cfmotoAddressField, motorcycleAddressField, eryaVideoPortField, eryaControlPortField, eylinkAddressField, videoOutputPortField, secureVideoOutputPortField, httpsDomainField, httpsTokenField].forEach {
+        [nameField, ipField, ssidField, passwordField, channelField, carLifeAddressField, tailingAddressField, zxmotoAddressField, zxmotoPortField, ninebotAddressField, ninebot43AddressField, zeehoAddressField, zeehoSEPlusAddressField, qjZeehoAddressField, cfmotoAddressField, motorcycleAddressField, eryaVideoPortField, eryaControlPortField, eryaAuxPortField, eylinkAddressField, videoOutputPortField, secureVideoOutputPortField, httpsDomainField, httpsTokenField].forEach {
             $0.returnKeyType = .done
             $0.addTarget($0, action: #selector(UIResponder.resignFirstResponder), for: .editingDidEndOnExit)
             if $0.inputAccessoryView == nil {
@@ -3047,7 +3052,11 @@ extension ReceiverViewController {
         motorcycleLoadedAddressKey = motorcycleAddressKey
         eryaVideoPortField.text = UserDefaults.standard.string(forKey: motorcycleAddressKey + "-videoPort") ?? "11111"
         eryaControlPortField.text = UserDefaults.standard.string(forKey: motorcycleAddressKey + "-controlPort") ?? "11113"
+        eryaAuxPortField.text = UserDefaults.standard.string(forKey: motorcycleAddressKey + "-auxPort") ?? "11114"
         motorcycleAddressField.text = UserDefaults.standard.string(forKey: motorcycleAddressKey) ?? outputMode.motorcycleProfile?.defaultAddress ?? ""
+        if outputMode.motorcycleProfile == .feige150 {
+            updateMotorcycleStatus(CWL("飞戈：先开仪表投屏页，再启动；端口不确定时点「端口自检」。"))
+        }
         switch outputMode.motorcycleProfile {
         case .kove450RRManIsland2: updateMotorcycleStatus(CWL("已通过原厂仪表实车投屏验证。"))
         case .kove625X: updateMotorcycleStatus(CWL("已收到凯越 625X 实车出画反馈。"))
@@ -3061,6 +3070,36 @@ extension ReceiverViewController {
         UserDefaults.standard.set(motorcycleAddressField.text ?? "", forKey: key)
         UserDefaults.standard.set(eryaVideoPortField.text ?? "", forKey: key + "-videoPort")
         UserDefaults.standard.set(eryaControlPortField.text ?? "", forKey: key + "-controlPort")
+        UserDefaults.standard.set(eryaAuxPortField.text ?? "", forKey: key + "-auxPort")
+    }
+    /// 仅做 TCP 连通性判断；真正出画仍需 Erya MIRROR_START 握手。
+    private func probeEryaPorts() {
+        guard !running else { updateMotorcycleStatus(CWL("请先停止投屏再自检。")); return }
+        let host = (motorcycleAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !host.isEmpty else { updateMotorcycleStatus(CWL("请先填写仪表 IP。")); return }
+        let ports: [(String, UInt16)] = [
+            (CWL("画面"), UInt16(eryaVideoPortField.text ?? "") ?? 11111),
+            (CWL("控制"), UInt16(eryaControlPortField.text ?? "") ?? 11113),
+            (CWL("辅助"), UInt16(eryaAuxPortField.text ?? "") ?? 11114)
+        ]
+        let local = ReceiverConfiguration.localIPv4Addresses().first ?? "0.0.0.0"
+        updateMotorcycleStatus(CWL("正在自检 {1}…", [host]))
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            var results: [String] = []
+            for (name, port) in ports {
+                let started = ProcessInfo.processInfo.systemUptime
+                do {
+                    let socket = try TailingSocket.create()
+                    defer { socket.close() }
+                    try socket.connect(localIP: local, remoteIP: host, port: port, timeout: 1.5)
+                    let milliseconds = Int((ProcessInfo.processInfo.systemUptime - started) * 1000)
+                    results.append("\(name) \(port) 开放 \(milliseconds)ms")
+                } catch {
+                    results.append("\(name) \(port) 关闭/拒绝")
+                }
+            }
+            DispatchQueue.main.async { self?.updateMotorcycleStatus(results.joined(separator: " · ")) }
+        }
     }
     private var offersInstrumentQRImport: Bool {
         !running && !waitingForNetwork &&
@@ -4206,6 +4245,12 @@ extension ReceiverViewController {
             if profile.usesEryaPorts {
                 rows.append(.field(CWL("画面 TCP 端口"), eryaVideoPortField, placeholder: "11111"))
                 rows.append(.field(CWL("控制 TCP 端口"), eryaControlPortField, placeholder: "11113"))
+                if profile == .feige150 {
+                    rows.append(.field(CWL("辅助 TCP 端口"), eryaAuxPortField, placeholder: "11114"))
+                    rows.append(.action(CWL("端口自检"), icon: ("stethoscope", .systemTeal)) { [unowned self] in
+                        self.probeEryaPorts()
+                    })
+                }
             }
             rows += instrumentQRRows()
             if profile.transport == .thinkerRide {

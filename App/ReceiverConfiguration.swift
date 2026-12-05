@@ -44,6 +44,7 @@ struct ReceiverConfiguration {
     var motorcycleAddress: String?
     var eryaVideoPort: UInt16 = 11111
     var eryaControlPort: UInt16 = 11113
+    var eryaAuxPort: UInt16 = 11114
     var motorcycleBluetoothID: UUID?
     /// ZXMOTO（EYLink / EryaNet）：手机加入仪表热点（`iteAP` 或 `ZXMOTO-…`）后直连 192.168.43.1，
     /// 镜像走 TCP 11111（BSD socket 直连，连接失败会在日志打印 errno），控制 TCP 11113。
@@ -191,6 +192,9 @@ struct ReceiverConfiguration {
         if let profile = motorcycleProfile {
             if profile.usesEryaPorts && (eryaVideoPort == 0 || eryaControlPort == 0 || eryaVideoPort == eryaControlPort) {
                 throw ConfigurationError(CWL("请输入 1–65535 范围内的不同画面和控制端口。"))
+            }
+            if profile == .feige150 && eryaAuxPort == 0 {
+                throw ConfigurationError(CWL("请输入 1–65535 范围内的辅助端口。"))
             }
             if let ip = motorcycleAddress, !ip.isEmpty {
                 var target = in_addr()
