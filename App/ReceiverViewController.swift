@@ -89,6 +89,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let transportProbeButton = UIButton(type: .system)
     private let orientationControl = ChoiceMenu(items: [CWL("横屏"), CWL("竖屏")])
     private let wifiPathMonitor = NWPathMonitor(requiredInterfaceType: .wifi)
+    /// 控制中心/快捷指令的 Darwin 通知观察者。
+    private var controlObserver: ProjectionControlObserver?
     private var networkStartupTask: Task<Void, Never>?
     private var waitingForNetwork = false
     private var networkRestartCount = 0
@@ -523,7 +525,12 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     override var prefersHomeIndicatorAutoHidden: Bool { fullscreenContainer != nil }
     private var displayedVideo = false
     private var identity: AccessoryIdentity?
-    private var running = false
+    private var running = false {
+        didSet {
+            ProjectionControlBridge.requestedRunning = running
+            ProjectionControlBridge.reloadControl()
+        }
+    }
     private var checkingForUpdates = false
     private var updateCheckTask: Task<Void, Never>?
     private var updateTimer: Timer?
@@ -1256,6 +1263,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             DispatchQueue.main.async { self?.refreshNetworkAddresses() }
         }
         wifiPathMonitor.start(queue: DispatchQueue(label: "CarWithin.wifiPath"))
+        controlObserver = ProjectionControlObserver { [weak self] in self?.applyControlRequest() }
         loadIdentity()
         loadWiFiPassword()
         modeChanged()
@@ -2016,6 +2024,17 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             log(CWL("无法保存传输测试结果：{1}", [String(describing: error.localizedDescription)]))
         }
     }
+    /// 控制中心或快捷指令写入目标状态后，由主 App 真正执行启停。
+    private func applyControlRequest() {
+        guard isViewLoaded else { return }
+        let wanted = ProjectionControlBridge.requestedRunning
+        if wanted {
+            if !running, !waitingForNetwork { toggleReceiver() }
+        } else if running || waitingForNetwork {
+            stop()
+        }
+    }
+
     private func loadIdentity() {
         let importing = ProcessInfo.processInfo.arguments.contains("--import-mfi-identity")
         do {
