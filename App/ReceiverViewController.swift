@@ -89,6 +89,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private let transportProbeButton = UIButton(type: .system)
     private let orientationControl = ChoiceMenu(items: [CWL("横屏"), CWL("竖屏")])
     private let wifiPathMonitor = NWPathMonitor(requiredInterfaceType: .wifi)
+    /// 控制中心/快捷指令的 Darwin 通知观察者。
+    private var controlObserver: ProjectionControlObserver?
     private var networkStartupTask: Task<Void, Never>?
     private var waitingForNetwork = false
     private var networkRestartCount = 0
@@ -350,6 +352,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private lazy var pictureInPicture = CarPlayPictureInPicture(surface: videoSurface)
     private let keepAlive = BackgroundKeepAlive()
     private let keepAliveSwitch = UISwitch()
+    /// 未投屏时也保持后台运行，让锁屏下的控制中心/快捷指令能立刻生效。
+    private let controlCenterKeepAliveSwitch = UISwitch()
     private let headUnitOutput = ChoiceMenu(items: HeadUnitOutput.menuOrder.map(\.title), wrapsTitle: true)
     private enum HeadUnitOutput: Int {
         // Persisted in headUnitOutputV2. Append new modes after existing values.
@@ -523,7 +527,12 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     override var prefersHomeIndicatorAutoHidden: Bool { fullscreenContainer != nil }
     private var displayedVideo = false
     private var identity: AccessoryIdentity?
-    private var running = false
+    private var running = false {
+        didSet {
+            ProjectionControlBridge.requestedRunning = running
+            ProjectionControlBridge.reloadControl()
+        }
+    }
     private var checkingForUpdates = false
     private var updateCheckTask: Task<Void, Never>?
     private var updateTimer: Timer?
@@ -1256,6 +1265,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             DispatchQueue.main.async { self?.refreshNetworkAddresses() }
         }
         wifiPathMonitor.start(queue: DispatchQueue(label: "CarWithin.wifiPath"))
+        controlObserver = ProjectionControlObserver { [weak self] in self?.applyControlRequest() }
         loadIdentity()
         loadWiFiPassword()
         modeChanged()
@@ -1457,6 +1467,15 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         videoHeight.priority = .defaultLow
         videoHeight.isActive = true
     }
+    @objc private func controlCenterKeepAliveChanged() {
+        UserDefaults.standard.set(controlCenterKeepAliveSwitch.isOn, forKey: "controlCenterKeepAlive")
+        if controlCenterKeepAliveSwitch.isOn {
+            if !running { keepAlive.start() }
+        } else if !running {
+            keepAlive.stop()
+        }
+    }
+
     @objc private func keepAliveChanged() {
         UserDefaults.standard.set(keepAliveSwitch.isOn, forKey: "backgroundKeepAlive")
         if !keepAliveSwitch.isOn { keepAlive.stop() }
@@ -2016,6 +2035,17 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             log(CWL("无法保存传输测试结果：{1}", [String(describing: error.localizedDescription)]))
         }
     }
+    /// 控制中心或快捷指令写入目标状态后，由主 App 真正执行启停。
+    private func applyControlRequest() {
+        guard isViewLoaded else { return }
+        let wanted = ProjectionControlBridge.requestedRunning
+        if wanted {
+            if !running, !waitingForNetwork { toggleReceiver() }
+        } else if running || waitingForNetwork {
+            stop()
+        }
+    }
+
     private func loadIdentity() {
         let importing = ProcessInfo.processInfo.arguments.contains("--import-mfi-identity")
         do {
@@ -2597,6 +2627,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         carLifeAddressField.isEnabled = value
     }
     @objc private func willResignActive() {
+        // 锁屏控制常驻：没有投屏时也要保活，否则系统挂起后控制中心的操作要等解锁才执行。
+        if controlCenterKeepAliveSwitch.isOn, !running { keepAlive.start() }
         guard running else { return }
         // Normally already running; retry if foreground activation failed.
         if keepAliveSwitch.isOn { keepAlive.start() }
@@ -2898,7 +2930,9 @@ extension ReceiverViewController {
         pictureInPictureTiming.selectedSegmentIndex = defaults.object(forKey: "pictureInPictureTiming") as? Int ?? (legacyPiPEnabled ? 1 : 0)
         pictureInPictureTiming.addTarget(self, action: #selector(pictureInPictureTimingChanged), for: .valueChanged)
         keepAliveSwitch.isOn = defaults.object(forKey: "backgroundKeepAlive") as? Bool ?? true
+        controlCenterKeepAliveSwitch.isOn = defaults.bool(forKey: "controlCenterKeepAlive")
         keepAliveSwitch.addTarget(self, action: #selector(keepAliveChanged), for: .valueChanged)
+        controlCenterKeepAliveSwitch.addTarget(self, action: #selector(controlCenterKeepAliveChanged), for: .valueChanged)
         let savedOutput = defaults.object(forKey: "headUnitOutputV2") as? Int
         let previousOutput = defaults.object(forKey: "headUnitOutput") as? Int
         let legacyOutput: HeadUnitOutput = defaults.bool(forKey: "carLifeEnabled") ? .carLife : .browser
@@ -3485,6 +3519,7 @@ extension ReceiverViewController {
                 ]),
                 SettingsSection(CWL("后台与画中画"), footer: CWL("锁屏前，请在 iPhone「设置 › 通用 › CarPlay › CarWithin」中打开「锁定时允许 CarPlay」。后台运行会增加耗电。画中画仅显示实时画面。离开 App 时自动开启需打开 iPhone「设置 › 通用 › 画中画」中的自动选项。"), [
                     .control(CWL("锁屏与后台继续运行"), icon: ("lock.fill", .systemPurple), keepAliveSwitch),
+                    .control(CWL("锁屏控制常驻"), icon: ("dot.radiowaves.left.and.right", .systemIndigo), controlCenterKeepAliveSwitch),
                     .control(CWL("画中画开启时机"), icon: ("pip.fill", .systemIndigo), pictureInPictureTiming)
                 ]),
                 SettingsSection(CWL("支持"), [
