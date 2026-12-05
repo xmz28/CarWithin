@@ -11,7 +11,7 @@ public final class DeviceCatalog {
                 (name != null && name.matches("(?i)(?:(?:DIRECT-)?c7[A-Za-z0-9]+|DIRECT-082g[A-Za-z0-9]{8})"));
     }
     public static boolean zeehoCandidate(String name) {
-        return name!=null && name.matches("ZEEHO-[A-Fa-f0-9]{6}");
+        return name!=null && (name.matches("ZEEHO-[A-Fa-f0-9]{6}") || name.startsWith("CFDL"));
     }
     public static boolean shouquCandidate(String name) {
         return name != null && name.matches("(?i)(?:DIRECT-)?WJMT_.+");

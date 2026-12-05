@@ -70,6 +70,12 @@ public class ProfileTest {
         assertTrue(StreamProfile.zeeho62().acceptsMediaSize(1024,488));
     }
 
+    @Test public void zeehoCandidateAcceptsCfdlHuNames() {
+        assertTrue(DeviceCatalog.zeehoCandidate("CFDL29-F200"));
+        assertTrue(DeviceCatalog.zeehoCandidate("ZEEHO-ABC123"));
+        assertFalse(DeviceCatalog.zeehoCandidate("TL-DASH-V2"));
+    }
+
     @Test public void koveFramesCarryEachNalInItsOwnEnvelope() throws Exception {
         byte[] encoded = Kove450RRConnection.packetize(
             new byte[]{0,0,0,1,0x67,17,0,0,1,0x65,34}, 0x01020304);
