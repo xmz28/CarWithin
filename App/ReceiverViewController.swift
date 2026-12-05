@@ -352,6 +352,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private lazy var pictureInPicture = CarPlayPictureInPicture(surface: videoSurface)
     private let keepAlive = BackgroundKeepAlive()
     private let keepAliveSwitch = UISwitch()
+    /// 未投屏时也保持后台运行，让锁屏下的控制中心/快捷指令能立刻生效。
+    private let controlCenterKeepAliveSwitch = UISwitch()
     private let headUnitOutput = ChoiceMenu(items: HeadUnitOutput.menuOrder.map(\.title), wrapsTitle: true)
     private enum HeadUnitOutput: Int {
         // Persisted in headUnitOutputV2. Append new modes after existing values.
@@ -2616,6 +2618,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         carLifeAddressField.isEnabled = value
     }
     @objc private func willResignActive() {
+        // 锁屏控制常驻：没有投屏时也要保活，否则系统挂起后控制中心的操作要等解锁才执行。
+        if controlCenterKeepAliveSwitch.isOn, !running { keepAlive.start() }
         guard running else { return }
         // Normally already running; retry if foreground activation failed.
         if keepAliveSwitch.isOn { keepAlive.start() }
