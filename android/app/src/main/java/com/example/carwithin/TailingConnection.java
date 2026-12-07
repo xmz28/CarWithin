@@ -143,10 +143,15 @@ final class TailingConnection implements AutoCloseable {
                     case 0x10010:
                         JSONObject info=json(m);
                         String name=info.optString("HUName");
-                        if(zeeho() ? !route.target().name().equals(name)
-                                || !DeviceCatalog.zeehoCandidate(name) || !info.optBoolean("supportScreenMirroring")
-                                : !"TL-DASH-V2".equals(name))
+                        if(zeeho()) {
+                            // 2026 款极核仪表（AE4i Pro+、AE3/AE3i 等）上报 CFDL29-xxxx：
+                            // 既不等于 Wi-Fi 扫描名，也不匹配 ZEEHO-[A-Fa-f0-9]{6}。
+                            // 与 iOS 保持一致，只要求名字非空且不是台铃名。
+                            if(name.isEmpty() || "TL-DASH-V2".equals(name))
+                                throw new IOException("仪表身份或投屏能力与所选配置不一致");
+                        } else if(!"TL-DASH-V2".equals(name)) {
                             throw new IOException("仪表身份或投屏能力与所选配置不一致");
+                        }
                         String huid=info.optString("HUID");if(huid.isEmpty())throw new IOException("仪表未提供会话身份");
                         instrumentIdentity=huid;response=phoneInfo(huid);identified.countDown();listener.log(brand()+"能力已核对："+name);break;
                     case 0x10450:
@@ -216,7 +221,14 @@ final class TailingConnection implements AutoCloseable {
         return new JSONObject().put("displayRotation",mode==2?0:phone[2]).put("width",width).put("height",height)
                 .put("enableAccessibility",false).put("enableAOAHid",false).put("mode",mode).toString();
     }
-    private static JSONObject json(TailingProtocol.Message m)throws Exception{return new JSONObject(new String(m.payload(),StandardCharsets.UTF_8));}
+    /** 部分极核新固件的 JSON 以 NUL 结尾，org.json 会拒绝；与 iOS 的 TailingProtocol 保持一致。 */
+    private static String stripTrailingNul(byte[] payload) {
+        int end = payload.length;
+        while (end > 0 && payload[end - 1] == 0) end--;
+        return new String(payload, 0, end, StandardCharsets.UTF_8);
+    }
+
+    private static JSONObject json(TailingProtocol.Message m)throws Exception{return new JSONObject(stripTrailingNul(m.payload()));}
     private String phoneInfo(String huid)throws Exception {
         Cipher rsa=Cipher.getInstance("RSA/ECB/PKCS1Padding");rsa.init(Cipher.ENCRYPT_MODE,keys.getPrivate());
         byte[] identity=huid.getBytes(StandardCharsets.UTF_8);if(identity.length>(profile.usesNewZeehoMedia()?245:117))throw new IOException("仪表身份长度异常");
