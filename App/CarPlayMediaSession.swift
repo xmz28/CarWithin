@@ -24,6 +24,7 @@ final class CarPlayMediaSession {
     }
     private let queue: DispatchQueue
     private let verifiedStreams: VerifiedMediaStreams?
+    private let tracksOpeningPicture: Bool
     private let secret: SymmetricKey
     private let peerAddress: String
     private var eventListener: MediaTCPListener?
@@ -51,10 +52,11 @@ final class CarPlayMediaSession {
     /// Consumers opt in; existing output transports keep their current stop policies.
     var onVideoSourceState: ((UUID, Bool) -> Void)?
     init(queue: DispatchQueue, secret: SymmetricKey, peerAddress: String, audioEnabled: Bool, hevc: Bool,
-         verifiedStreams: VerifiedMediaStreams? = nil) {
+         verifiedStreams: VerifiedMediaStreams? = nil, tracksOpeningPicture: Bool = false) {
         self.queue = queue; self.secret = secret; self.peerAddress = peerAddress
         self.audioEnabled = audioEnabled; self.hevc = hevc
         self.verifiedStreams = verifiedStreams
+        self.tracksOpeningPicture = verifiedStreams != nil || tracksOpeningPicture
     }
     func setup(_ data: Data) throws -> Data {
         guard let values = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any] else {
@@ -140,7 +142,7 @@ final class CarPlayMediaSession {
 
     private func setupLegacyScreen(_ id: UInt64) throws -> UInt16 {
         video?.stop(); video = nil; videoListener?.stop()
-        screen = ScreenStream(secret: secret, connectionID: id, tracksOpeningPicture: false)
+        screen = ScreenStream(secret: secret, connectionID: id, tracksOpeningPicture: tracksOpeningPicture)
         videoPackets = 0
         videoBytes = 0
         let listener = try MediaTCPListener(queue: queue, peerAddress: peerAddress); videoListener = listener
@@ -213,7 +215,8 @@ final class CarPlayMediaSession {
 
     private func recoverFirstVideoUnit(on connection: MediaTCPConnection, event: MediaTCPConnection, attempt: Int) {
         queue.asyncAfter(deadline: .now() + (attempt == 1 ? 2 : 3)) { [weak self, weak connection, weak event] in
-            guard let self, let connection, let event, self.video === connection, self.event === event, (self.verifiedStreams == nil ? self.videoPackets == 0 : self.screen?.hasOpeningPicture == false) else { return }
+            guard let self, let connection, let event, self.video === connection, self.event === event else { return }
+            guard self.videoPackets == 0 || (self.tracksOpeningPicture && self.screen?.hasOpeningPicture == false) else { return }
             let sent = self.requestKeyFrame()
             self.onLog?(CWL("等待首帧：视频 TCP 已读 {1} 字节，第 {2} 次关键帧请求{3}", [String(describing: self.videoBytes), String(describing: attempt), String(describing: sent ? CWL("已发送") : CWL("未发送"))]))
             if attempt < 2 { self.recoverFirstVideoUnit(on: connection, event: event, attempt: attempt + 1) }

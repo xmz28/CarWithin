@@ -7,7 +7,7 @@ import UIKit
 final class ANTBMSClient: NSObject, CBCentralManagerDelegate, CBPeripheralDelegate {
     private struct Selection { let id: UUID; let name: String; let family: BMSFamily }
     private var pendingSelection: Selection?
-    private var lastReadingUptime: TimeInterval?
+    private(set) var lastReadingUptime: TimeInterval?
     private(set) var phase: BMSConnectionPhase = .idle
     var isConfirmingSelection: Bool { pendingSelection != nil }
     var isScanning: Bool { central?.isScanning == true }
