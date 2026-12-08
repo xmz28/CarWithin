@@ -938,6 +938,7 @@ class MainActivity : ComponentActivity() {
                             if (service.startCarLife(withInstrument = true, canReconnect = hasWifiPermission(), host = host)) {
                                 service.setFullAmapPending(fullAmapEnabled)
                                 if (fullAmapEnabled && !unrestricted) service.record("省电策略未设为无限制，锁屏后 CarLife 会断流")
+                                if (host == LocalCarLifeHost.XIAOMI && fullAmapEnabled) warmUpAmapForXiaomi()
                                 if (host == null) service.record("请手动打开系统车联组件或独立百度 CarLife+")
                                 else host.launch(this@MainActivity, service::record)
                             }
@@ -1377,9 +1378,22 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    // HyperOS intercepts launching Amap onto CarWith's virtual display ("redirect to inner CarWith",
+    // result code 102) when Amap has no ActivityRecord in task history (e.g. after switching CarWith's
+    // own map off Amap). Seeding Amap underneath MainActivity keeps an ActivityRecord in history
+    // without leaving CarWithin or resetting an active navigation session.
+    private fun warmUpAmapForXiaomi() {
+        val amap = packageManager.getLaunchIntentForPackage("com.autonavi.minimap")
+            ?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+            ?: return
+        val self = Intent(this, MainActivity::class.java)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_NO_ANIMATION)
+        runCatching { startActivities(arrayOf(amap, self)) }
+    }
+
     private suspend fun openFullAmap(service: ProjectionService, width: Int, height: Int, resumeExisting: Boolean = false) {
         if (Build.VERSION.SDK_INT < 29 || !fullAmapEnabled) return
-        val amap = if (resumeExisting) {
+        val amap = if (resumeExisting || selectedHost == LocalCarLifeHost.XIAOMI) {
             // The regular launcher brings the map task forward without ending current guidance.
             packageManager.getLaunchIntentForPackage("com.autonavi.minimap")
                 ?.addFlags(Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED) ?: return
