@@ -161,6 +161,11 @@ internal class EasyConnBleLink(
     private val writeTimeout = Runnable {
         fail("亿连仪表蓝牙写入超时")
     }
+    private val buildNetRetryTask = Runnable {
+        if (!closed && !p2pStarted) {
+            enqueueFrame(EasyConnBleProtocol.buildNetRequestFrame())
+        }
+    }
     private val groupPollTask = object : Runnable {
         override fun run() {
             if (closed || apInfoSent) return
@@ -314,23 +319,21 @@ internal class EasyConnBleLink(
                 }
                 EasyConnBleProtocol.CMD_BUILD_NET -> {
                     val status = EasyConnBleProtocol.parseBuildNetStatus(frame.payload)
-                    onLog("亿连 BLE：建网响应 (0x50) status=$status")
                     if (status == EasyConnBleProtocol.BUILD_STATUS_NOT_READY) {
-                        if (++buildNetRetries <= 10) {
-                            main.postDelayed({
-                                if (!closed && !p2pStarted) {
-                                    enqueueFrame(EasyConnBleProtocol.buildNetRequestFrame())
-                                }
-                            }, 350)
-                        } else {
-                            fail("仪表未就绪建网（status=-1），请重新进入仪表 WIFI 连接页")
+                        if (++buildNetRetries == 1 || buildNetRetries % 10 == 0) {
+                            onLog("亿连 BLE：建网响应 (0x50) status=$status（第 $buildNetRetries 次）")
                         }
+                        main.removeCallbacks(buildNetRetryTask)
+                        main.postDelayed(buildNetRetryTask, 600)
                     } else if (status == EasyConnBleProtocol.BUILD_STATUS_PHONE_P2P_GO || status == 0) {
+                        onLog("亿连 BLE：建网响应 (0x50) status=$status")
+                        main.removeCallbacks(buildNetRetryTask)
                         if (!p2pStarted) {
                             p2pStarted = true
                             startP2pGroup()
                         }
                     } else {
+                        onLog("亿连 BLE：建网响应 (0x50) status=$status")
                         fail("仪表返回未知建网状态（status=$status）")
                     }
                 }
