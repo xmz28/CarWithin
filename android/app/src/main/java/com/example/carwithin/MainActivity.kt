@@ -411,7 +411,10 @@ class MainActivity : ComponentActivity() {
         }
         BackHandler(page != Page.HOME) { back() }
         val inFullscreen = (page == Page.FULLSCREEN || floatingPreview) && service != null
-        val preserveVirtualIme = inFullscreen && fullAmapEnabled
+        val previewVisible = inFullscreen ||
+            (page == Page.HOME && service != null && state.carLifeRunning && state.pictureReady)
+        val hasModal = result != null || releaseDetails != null || downloadingUpdate != null
+        val preserveVirtualIme = previewVisible && fullAmapEnabled && !hasModal
         DisposableEffect(preserveVirtualIme) {
             if (preserveVirtualIme) {
                 window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
