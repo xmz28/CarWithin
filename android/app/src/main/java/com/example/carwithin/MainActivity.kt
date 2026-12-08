@@ -665,8 +665,11 @@ class MainActivity : ComponentActivity() {
                                             Rule()
                                             Setting(Icons.Outlined.CheckCircle, if (unrestricted) Green else Orange, "锁屏继续投屏",
                                                 if (unrestricted) "已允许" else "去设置", external = !unrestricted) { openAppDetails() }
-                                            Text("适用于 OPPO Car+ 与小米 CarWith。启动后在车机画面打开手机版高德；Car+ 点左栏图标可返回当前导航。" +
-                                                "小米手机需把本应用「省电策略」设为「无限制」，否则锁屏几秒后系统会冻结本应用，画面停止。",
+                                            Text("适用于 OPPO Car+ 与小米 CarWith。启动后在车机画面打开手机版高德；Car+ 点左栏图标可返回当前导航。\n\n" +
+                                                "小米手机注意：\n" +
+                                                "1. 锁屏断流：将本应用「省电策略」设为「无限制」，否则锁屏几秒后系统会冻结画面。\n" +
+                                                "2. 导航只显示「--公里」、无语音或无退出键：先安装百度地图（或其他支持 CarWith 的地图），在 CarWith 设置里把它的顺序拖到高德前面（或在车机画面点 Home 打开一次），再回到本页打开高德完整地图。\n" +
+                                                "3. 点击后未打开高德：先在手机上打开一次高德再返回本页打开（HyperOS 会拦截向 CarWith 虚拟屏冷启动高德）。",
                                                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                                                 style = MaterialTheme.typography.bodySmall,
                                                 color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -956,6 +959,15 @@ class MainActivity : ComponentActivity() {
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                         shape = RoundedCornerShape(15.dp),
                     ) { Text("在车机画面打开高德完整地图") }
+                    if (selectedHost == LocalCarLifeHost.XIAOMI) {
+                        Text(
+                            "小米 CarWith 若导航只显示「--公里」且无语音/退出键：先安装百度地图（或其他支持 CarWith 的地图），" +
+                                "在 CarWith 设置里把它的顺序拖到高德前面（或在车机画面点 Home 打开一次），再返回此处打开；" +
+                                "若点击后未打开高德，先在手机上打开一次高德再试。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = colors.onSurfaceVariant,
+                        )
+                    }
                     if (!unrestricted) {
                         TextButton(onClick = ::openAppDetails, modifier = Modifier.fillMaxWidth()) {
                             Text("锁屏会断流 · 把省电策略设为「无限制」", color = Orange)
