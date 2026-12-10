@@ -8,7 +8,7 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     public enum Scale { FIT, CROP, STRETCH }
     /** DIRECT sends the private RTP straight to UDP 5012 (five-inch / 4.3-inch). KCP wraps it in
      *  the ikcp conv=3 reliable layer the seven-inch meter requires on the same port. */
-    public enum Transport { DIRECT, KCP, TAILING_TCP, ZEEHO_TCP, YUNMO_TCP, KOVE_450RR_TCP, SHOUQU_JPEG_TCP, SHOUQU_SQ_TCP, ZEEHO_SE_PLUS_TCP, ZEEHO_AE2_TCP, KOVE_800X_EY_TCP, EASYCONN_TCP, NS150LA_TCP, NS150GX_TCP, NS125LA_TCP, RT150E_TCP, THINKERRIDE_TCP, EASYCONN_BLE_TCP, CFMOTO_800MTX_TCP, ZONTES_150D_TCP }
+    public enum Transport { DIRECT, KCP, TAILING_TCP, ZEEHO_TCP, YUNMO_TCP, KOVE_450RR_TCP, SHOUQU_JPEG_TCP, SHOUQU_SQ_TCP, ZEEHO_SE_PLUS_TCP, ZEEHO_AE2_TCP, KOVE_800X_EY_TCP, EASYCONN_TCP, NS150LA_TCP, NS150GX_TCP, NS125LA_TCP, RT150E_TCP, THINKERRIDE_TCP, EASYCONN_BLE_TCP, CFMOTO_800MTX_TCP, ZONTES_150D_TCP, PXC }
     public StreamProfile(int width,int height,int fps,int bitrate,int rotation,Scale scale) {
         this(width,height,fps,bitrate,rotation,scale,Codec.H264,80,Transport.DIRECT);
     }
@@ -106,7 +106,8 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
         if(usesNewZeehoMedia()) return reportedWidth==width && reportedHeight==height;
         return reportedWidth==1024 && (reportedHeight==480 || reportedHeight==488);
     }
-    public String label(){return transport==Transport.EASYCONN_BLE_TCP?"EasyConn BLE H.264 / TCP":transport==Transport.THINKERRIDE_TCP?"ThinkerRide H.264 / TCP":transport==Transport.ZEEHO_SE_PLUS_TCP?"极核 SE+ 5/5.5 寸 H.264 / TCP":transport==Transport.ZEEHO_AE2_TCP?"极核 AE2 Pro 5 寸 H.264 / TCP":transport==Transport.ZEEHO_TCP?(width==1600?"极核 AE3 / AE3i 5 寸 H.264 / TCP":"极核 6.2 寸 H.264 / TCP"):transport==Transport.TAILING_TCP?"台铃 4.3 寸 JPEG / TCP":codec==Codec.JPEG?"九号 4.3 寸 JPEG（测试）":transport==Transport.KCP?"九号 7 寸 H.264 / KCP（实验）":"九号 H.264";}
+    public static StreamProfile voge250rr(){return new StreamProfile(1280,720,30,4500000,0,Scale.CROP,Codec.H264,80,Transport.PXC);}
+    public String label(){return transport==Transport.PXC?"无极 250RR EasyConn / H.264":transport==Transport.EASYCONN_BLE_TCP?"EasyConn BLE H.264 / TCP":transport==Transport.THINKERRIDE_TCP?"ThinkerRide H.264 / TCP":transport==Transport.ZEEHO_SE_PLUS_TCP?"极核 SE+ 5/5.5 寸 H.264 / TCP":transport==Transport.ZEEHO_AE2_TCP?"极核 AE2 Pro 5 寸 H.264 / TCP":transport==Transport.ZEEHO_TCP?(width==1600?"极核 AE3 / AE3i 5 寸 H.264 / TCP":"极核 6.2 寸 H.264 / TCP"):transport==Transport.TAILING_TCP?"台铃 4.3 寸 JPEG / TCP":codec==Codec.JPEG?"九号 4.3 寸 JPEG（测试）":transport==Transport.KCP?"九号 7 寸 H.264 / KCP（实验）":"九号 H.264";}
     public String encode(){return width+","+height+","+fps+","+bitrate+","+rotation+","+scale.ordinal()+","+codec.ordinal()+","+jpegQuality+","+transport.ordinal();}
     public static StreamProfile decode(String text) {
         String[] v=text.split(",");
@@ -144,6 +145,20 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     /** Output placement in display coordinates, independent of Android so scaling can be tested. */
     public float[] rect(int sourceWidth,int sourceHeight) {
         return rect(sourceWidth, sourceHeight, width, height);
+    }
+
+    /**
+     * Placement of a source picture inside an arbitrary canvas.
+     *
+     * <p>FIT contains the picture (letterbox bars), CROP covers the canvas (edges cut off),
+     * STRETCH fills the canvas ignoring the aspect ratio.
+     */
+    public static float[] rect(int canvasWidth,int canvasHeight,int sourceWidth,int sourceHeight,Scale scale) {
+        if(sourceWidth<=0||sourceHeight<=0)throw new IllegalArgumentException("源尺寸无效");
+        if(canvasWidth<=0||canvasHeight<=0)throw new IllegalArgumentException("画布尺寸无效");
+        if(scale==Scale.STRETCH)return new float[]{0,0,canvasWidth,canvasHeight};
+        float ratio=scale==Scale.FIT?Math.min((float)canvasWidth/sourceWidth,(float)canvasHeight/sourceHeight):Math.max((float)canvasWidth/sourceWidth,(float)canvasHeight/sourceHeight);
+        float rw=sourceWidth*ratio,rh=sourceHeight*ratio;return new float[]{(canvasWidth-rw)/2,(canvasHeight-rh)/2,(canvasWidth+rw)/2,(canvasHeight+rh)/2};
     }
 
     float[] rect(int sourceWidth,int sourceHeight,int width,int height) {

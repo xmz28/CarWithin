@@ -616,6 +616,11 @@ class ProjectionService : Service() {
         canReconnectVehicleWifi = canReconnect
         pendingVehicleTarget = null
         val retryStarterRestart = host == LocalCarLifeHost.BAIDU_CARLIFE && Build.MANUFACTURER.equals("samsung", ignoreCase = true)
+        if (state.value.model.profile?.transport() == StreamProfile.Transport.PXC) {
+            connectCarLifeSource(host, retryStarterRestart)
+            startOutput(false)
+            return true
+        }
         connectCarLifeSource(host, retryStarterRestart)
         if (needsVehicleNavigation) {
             if (vehicleBle.startNavigation()) mutableState.update { it.copy(output = "正在通过蓝牙唤醒九号仪表…") }
@@ -743,6 +748,33 @@ class ProjectionService : Service() {
     }
 
     internal fun startOutput(testPattern: Boolean) {
+        val pxcModel = state.value.model
+        if (pxcModel.profile?.transport() == StreamProfile.Transport.PXC) {
+            if (output != null) return
+            val preset = pxcModel.profile
+            keepRunning()
+            lateinit var session: InstrumentOutput
+            session = InstrumentOutput(
+                this, null, preset, if (testPattern) null else preview, displayArea(pxcModel),
+                onStatus = { status ->
+                    main.post { if (output === session) mutableState.update { it.copy(output = status) } }
+                },
+                onLog = { message ->
+                    main.post { if (output === session) record(message) }
+                },
+                onFinished = { reason ->
+                    main.post { if (output === session) stopOutput(reason ?: "仪表投屏会话已结束") }
+                },
+                onTransportLost = { reason ->
+                    main.post { if (output === session) stopOutput(reason) }
+                },
+            )
+            output = session
+            source?.enableInstrument(true)
+            mutableState.update { it.copy(outputRunning = true, testPattern = testPattern, output = "等待仪表连接") }
+            sender.execute { session.run() }
+            return
+        }
         val target = route ?: return
         if (apRoute) {
             val link = getSystemService(ConnectivityManager::class.java).getLinkProperties(target.network())

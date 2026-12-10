@@ -54,7 +54,8 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     BENELLI_552X_2024("贝纳利 552X 24 款（实验）", StreamProfile.easyConn(800, 480, 30, 3500000)),
     KOVE_450_RALLY("凯越 450 Rally（实验）", StreamProfile.thinkerRide(1280, 640)),
     KOVE_800X("凯越 800X（实验）", StreamProfile.thinkerRide(600, 1024)),
-    ZONTES_150D("升仕 150D（实验）", StreamProfile.easyConn(800, 384, 30, 3500000, StreamProfile.Transport.ZONTES_150D_TCP));
+    ZONTES_150D("升仕 150D（实验）", StreamProfile.easyConn(800, 384, 30, 3500000, StreamProfile.Transport.ZONTES_150D_TCP)),
+    VOGE_250RR("无极 250RR", StreamProfile.voge250rr());
 
     val isInstrument get() = profile != null
     val isShouqu get() = this == SHOUQU_43 || this == SHOUQU_FIVE || this == SHOUQU_FIVE_JPEG || this == SHOUQU_62
@@ -89,6 +90,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
             name?.matches(Regex("(?i)(?:DIRECT-)?CFMOTO[-_][A-Za-z0-9-]+")) == true
         BENELLI_TRK, BENELLI_552X_2024, VOGE_DS800X, VOGE_SR150C, ZONTES_150D, ZONTES_368E, ZONTES_368G, ZONTES_703RR, QJ_SRT550, KOVE_450RR_HP, KOVE_450RR_MAN_ISLAND_1 -> false
         BROWSER -> false
+        VOGE_250RR -> false
         else -> DeviceCatalog.ninebotCandidate(name)
     }
 
@@ -211,7 +213,7 @@ internal class VideoPreview {
 
 internal class InstrumentOutput(
     context: Context,
-    route: P2pController.Route,
+    route: P2pController.Route?,
     profile: StreamProfile,
     preview: VideoPreview?,
     displayArea: OutputDisplayArea,
