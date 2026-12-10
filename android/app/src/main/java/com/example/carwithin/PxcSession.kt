@@ -24,12 +24,33 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
+internal fun acceptsSelectedInstrument(remoteAddress: String, selectedAddress: String): Boolean {
+    if (remoteAddress.isEmpty()) return false
+    val selected = selectedAddress.trim()
+    return selected.isEmpty() || remoteAddress == selected
+}
+
+private fun resolveManualTarget(
+    manualIp: String?,
+    logger: PxcLog,
+    onLog: (String) -> Unit,
+): VogeNetwork.Target? {
+    val manual = manualIp?.trim().orEmpty()
+    if (manual.isEmpty()) return null
+    onLog("INFO | TARGET | 使用手动 IP $manual")
+    return VogeNetwork.Target(manual, PxcProtocol.PORT_PROBE, "manual")
+}
+
 internal class PxcSession(
     private val packageName: String,
     private val loadIdentity: () -> PxcIdentity,
     private val logger: PxcLog,
-    private val manualIp: String,
+    private val manualIp: String?,
     private val onLog: (String) -> Unit,
+    /** Known instrument address, e.g. the existing P2P route remote; never used as probe target. */
+    private val expectedInstrumentAddress: String? = null,
+    private val resolveTarget: (String?, PxcLog, (String) -> Unit) -> VogeNetwork.Target? = ::resolveManualTarget,
+    private val saveTarget: (String, Int) -> Unit = { _, _ -> },
 ) {
     data class MediaSize(val width: Int, val height: Int, val fps: Int)
 
@@ -84,10 +105,7 @@ internal class PxcSession(
      * failure. Only local setup errors (identity, port binding) fail the start; otherwise
      * MirrorSession keeps the CarLife source/preview alive while [awaitMediaReady] waits.
      */
-    private lateinit var localAddress: java.net.InetAddress
-
     fun start(localIp: String) {
-        localAddress = java.net.InetAddress.getByName(localIp)
         check(running.compareAndSet(false, true)) { "PXC session already running" }
         registerActive(stopOwner)
         logger.log("INFO", "PXC_START", "启动 PXC 会话，localIp=$localIp manualIp=${manualIp.orEmpty()}")
@@ -139,7 +157,9 @@ internal class PxcSession(
             val server = bindWithRetry(port)
             servers.add(server)
             if (!running.get()) { server.close(); return }
-            logger.log("INFO", "PXC_LISTEN", "监听 $localIp:$port 成功")
+            // Listen on all interfaces: the dashboard reverse-connects on a hotspot
+            // whose address must never depend on a guessed local source address.
+            logger.log("INFO", "PXC_LISTEN", "监听 0.0.0.0:$port 成功 (localIp=$localIp)")
             note("INFO", "LISTEN", "监听 TCP $port 成功")
             pool.execute { acceptLoop(server, port) }
         }
@@ -152,7 +172,7 @@ internal class PxcSession(
                 val server = ServerSocket()
                 server.reuseAddress = true
                 try {
-                    server.bind(InetSocketAddress(localAddress, port))
+                    server.bind(InetSocketAddress("0.0.0.0", port))
                 } catch (e: Exception) {
                     runCatching { server.close() }
                     throw e
@@ -182,11 +202,18 @@ internal class PxcSession(
         while (running.get() && !server.isClosed) {
             try {
                 val socket = server.accept()
-                if (socket.inetAddress.hostAddress != manualIp) { socket.close(); continue }
+                val remoteAddress = socket.inetAddress?.hostAddress.orEmpty()
+                val selectedAddress = expectedInstrumentAddress?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: manualIp?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: targetIp
+                if (!acceptsSelectedInstrument(remoteAddress, selectedAddress)) {
+                    runCatching { socket.close() }
+                    continue
+                }
                 sockets.add(socket)
                 if (!running.get()) { socket.close(); return }
                 socket.tcpNoDelay = true
-                val remote = socket.inetAddress?.hostAddress ?: "?"
+                val remote = remoteAddress.ifEmpty { "?" }
                 logger.log("INFO", "PXC_ACCEPT", "TCP$port <- $remote:${socket.port}")
                 note("INFO", "ACCEPT", "仪表反连 TCP$port $remote")
                 when (port) {
@@ -554,26 +581,40 @@ internal class PxcSession(
      * probe error is logged and retried. Listeners stay owned by [start].
      */
     private fun connectLoop() {
-        val target = Peer(manualIp, PxcProtocol.PORT_PROBE)
+        var target: VogeNetwork.Target? = null
         var retry = 0
         var noDashboardLogged = false
+        var noTargetHintLogged = false
         try {
             while (running.get() && !mediaStarted.get()) {
                 val attemptStarted = (System.nanoTime()/1000000L)
                 try {
+                    // No target: resolve every attempt. With a known target only refresh
+                    // via mDNS occasionally (retry % 4), so a stale saved address does not
+                    // block the dashboard's reverse connections while discovery stays alive.
+                    if (target == null || retry % 4 == 0) {
+                        resolveTarget(manualIp, logger, onLog)?.let { target = it }
+                    }
                     if (!running.get() || mediaStarted.get()) break
                     val current = target
-                    targetIp = current.host
-                    try {
-                        probeOnce(current, retry + 1)
-                    } catch (e: InterruptedException) {
-                        Thread.currentThread().interrupt()
-                        break
-                    } catch (e: Exception) {
-                        logger.log(
-                            "WARN", "PXC_PROBE",
-                            "#${retry + 1} ${current.host}:${current.port} ${e.javaClass.simpleName}: ${e.message}"
-                        )
+                    if (current != null) {
+                        targetIp = current.host
+                        try {
+                            probeOnce(current, retry + 1)
+                        } catch (e: InterruptedException) {
+                            Thread.currentThread().interrupt()
+                            break
+                        } catch (e: Exception) {
+                            logger.log(
+                                "WARN", "PXC_PROBE",
+                                "#${retry + 1} ${current.host}:${current.port} ${e.javaClass.simpleName}: ${e.message}"
+                            )
+                        }
+                    } else if (!noTargetHintLogged) {
+                        noTargetHintLogged = true
+                        val detail = VogeNetwork.noTargetHintDetail()
+                        logger.log("WARN", "PXC_NO_TARGET_HINT", detail)
+                        onLog("WARN | PXC_NO_TARGET_HINT | $detail")
                     }
                 } catch (e: InterruptedException) {
                     Thread.currentThread().interrupt()
@@ -613,14 +654,13 @@ internal class PxcSession(
         }
     }
 
-    private data class Peer(val host: String, val port: Int)
-
-    private fun probeOnce(target: Peer, attempt: Int) {
+    private fun probeOnce(target: VogeNetwork.Target, attempt: Int) {
         Socket().use { socket ->
             sockets.add(socket)
             try {
                 logger.log("INFO", "PXC_PROBE_CONNECT", "#$attempt connecting ${target.host}:${target.port}")
-                socket.bind(InetSocketAddress(localAddress, 0))
+                // Do not bind the probe source to a guessed local address: let the OS
+                // route table pick the interface for the resolved dashboard target.
                 socket.connect(InetSocketAddress(target.host, target.port), 3000)
                 socket.soTimeout = 4000
                 val payload = JSONObject().put("phoneType", "Android").put("packageName", packageName)
@@ -634,6 +674,7 @@ internal class PxcSession(
                 logger.log("INFO", "PXC_PROBE_RX", "#$attempt cmd=0x${reply.command.toUInt().toString(16)} ok=$ok json=${text.take(300)}")
                 note(if (ok) "INFO" else "WARN", "PROBE", "探测#$attempt ${if (ok) "OK" else "未确认"}")
                 if (ok) {
+                    saveTarget(target.host, target.port)
                 }
             } finally {
                 sockets.remove(socket)

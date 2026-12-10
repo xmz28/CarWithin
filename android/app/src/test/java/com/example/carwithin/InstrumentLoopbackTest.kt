@@ -9,6 +9,16 @@ import java.util.concurrent.*
 
 class InstrumentLoopbackTest {
     private val local = InetAddress.getByName("127.0.0.1") as Inet4Address
+
+    @Test fun pxcAcceptsOnlySelectedInstrumentAddress() {
+        assertTrue(acceptsSelectedInstrument("192.168.50.20", "192.168.50.20"))
+        assertFalse(acceptsSelectedInstrument("192.168.50.21", "192.168.50.20"))
+        assertFalse(acceptsSelectedInstrument("", "192.168.50.20"))
+        assertTrue("blank target during startup accepts a reverse connection",
+            acceptsSelectedInstrument("192.168.50.20", ""))
+        assertTrue(acceptsSelectedInstrument("192.168.50.20", "   "))
+        assertFalse("an empty remote address is never an instrument", acceptsSelectedInstrument("", ""))
+    }
     private fun server(port: Int) = ServerSocket(port,1,local).apply { soTimeout=4000 }
     private fun connect(port: Int) = Socket(local,port).apply { soTimeout=4000 }
     private fun Socket.read(size: Int) = TailingProtocol.exact(getInputStream(),size)
@@ -43,6 +53,77 @@ class InstrumentLoopbackTest {
         }
     }
 
+    @Test fun vogeNullableManualStartupAcceptsReverseBeforeTargetAndSavesResolvedPort() {
+        val resolverEntered = CountDownLatch(1)
+        val resolveGate = CountDownLatch(1)
+        val saved = CopyOnWriteArrayList<Pair<String, Int>>()
+        val session = PxcSession(
+            packageName = "fixture",
+            loadIdentity = { error("无需设备身份") },
+            logger = PxcLog.get(null),
+            manualIp = null,
+            onLog = {},
+            expectedInstrumentAddress = null,
+            resolveTarget = { _, _, _ ->
+                resolverEntered.countDown()
+                resolveGate.await(3, TimeUnit.SECONDS)
+                VogeNetwork.Target("127.0.0.1", 10930, "test")
+            },
+            saveTarget = { host, port -> saved.add(host to port) },
+        )
+        try {
+            server(10930).use { probe ->
+                session.start("127.0.0.1")
+                assertTrue("target resolver did not start", resolverEntered.await(3, TimeUnit.SECONDS))
+                connect(10922).use { control ->
+                    control.send(PxcProtocol.buildControl(0x10000))
+                    assertEquals(0x10001, PxcProtocol.readControl(control.getInputStream()).command)
+                }
+                assertEquals("target must still be blank before resolution", "", session.lastTarget())
+                resolveGate.countDown()
+                probe.accept().use { socket ->
+                    socket.soTimeout = 3000
+                    assertEquals(0x70000010, PxcProtocol.readControl(socket.getInputStream()).command)
+                    socket.send(PxcProtocol.buildControl(0x70000011, 0, """{"status":true}""".toByteArray()))
+                }
+                val deadline = System.currentTimeMillis() + 3000
+                while (saved.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(20)
+                assertEquals(listOf("127.0.0.1" to 10930), saved)
+                assertEquals("127.0.0.1", session.lastTarget())
+            }
+        } finally {
+            resolveGate.countDown()
+            session.stop()
+        }
+    }
+
+    @Test fun vogeListenerBindsWildcardAndProbeIgnoresGuessedVpnLocalIp() {
+        val session = PxcSession(
+            packageName = "fixture",
+            loadIdentity = { error("无需设备身份") },
+            logger = PxcLog.get(null),
+            manualIp = null,
+            onLog = {},
+            expectedInstrumentAddress = null,
+            resolveTarget = { _, _, _ -> VogeNetwork.Target("127.0.0.1", 10930, "test") },
+        )
+        try {
+            server(10930).use { probe ->
+                // A guessed VPN-like local IP must not restrict listener binding or probe routing.
+                session.start("172.19.0.1")
+                probe.accept().use { socket ->
+                    socket.soTimeout = 3000
+                    assertEquals(0x70000010, PxcProtocol.readControl(socket.getInputStream()).command)
+                    socket.send(PxcProtocol.buildControl(0x70000011, 0, """{"status":true}""".toByteArray()))
+                }
+                connect(10922).use { control ->
+                    control.send(PxcProtocol.buildControl(0x10000))
+                    assertEquals(0x10001, PxcProtocol.readControl(control.getInputStream()).command)
+                }
+            }
+        } finally { session.stop() }
+    }
+
     @Test fun vogeAcceptsOnlyConfiguredMediaAndHandlesNewIdr() {
         val session = PxcSession("fixture",{ error("无需设备身份") },PxcLog.get(null),"127.0.0.1",{})
         val data = byteArrayOf(0,0,0,1,0x65,0,0,0)
@@ -62,6 +143,9 @@ class InstrumentLoopbackTest {
                         media.send(PxcProtocol.buildAuxiliary(16,0,config))
                         assertEquals(17,PxcProtocol.readAuxiliary(media.getInputStream()).command)
                         connect(10920).use { video ->
+                            // The pure address predicate test above covers the rejected-device
+                            // branch. Keep this live connection open to prove an accepted video
+                            // socket remains usable after that decision.
                             repeat(2) {
                                 media.send(PxcProtocol.buildAuxiliary(112))
                                 assertEquals(113,PxcProtocol.readAuxiliary(media.getInputStream()).command)

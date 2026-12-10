@@ -276,7 +276,7 @@ internal class VideoPreview {
 
 internal class InstrumentOutput(
     context: Context,
-    route: P2pController.Route,
+    route: P2pController.Route?,
     profile: StreamProfile,
     preview: VideoPreview?,
     displayArea: OutputDisplayArea,
@@ -289,6 +289,7 @@ internal class InstrumentOutput(
     onTransportLost: (String) -> Unit,
     imported: VehicleProfile? = null,
     onInput: (Boolean, ByteArray) -> Unit = { _, _ -> },
+    selectedInstrumentAddress: String? = null,
 ) {
     private val session = MirrorSession(context, route, null, false, profile, preview?.source(profile, displayArea), object : MirrorSession.Listener {
         override fun log(message: String) {
@@ -304,7 +305,7 @@ internal class InstrumentOutput(
         override fun input(button: Boolean, payload: ByteArray) = onInput(button, payload)
         override fun acknowledged(elapsed: Long) = onAcknowledged(elapsed)
         override fun transportLost(reason: String) = onTransportLost(reason)
-    }, thinkerRideBle)
+    }, thinkerRideBle, selectedInstrumentAddress)
 
     init { session.externalProfile(imported) }
 
