@@ -72,7 +72,8 @@ enum MotorcycleProfile: String, CaseIterable {
     }
     var height: Int {
         if self == .zontes150D { return 384 }
-        if [.benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026].contains(self) { return 480 }
+        if self == .benelli552X2025 { return 368 }
+        if [.benelli552X2024, .benelli552X2024Test2, .benelli552X2026].contains(self) { return 480 }
         if self == .cfmoto800MTX { return 736 }
         if self == .wuyangNWG150 { return 600 }
         if self == .ufr150vvl { return 384 }
@@ -191,7 +192,8 @@ enum MotorcycleProfile: String, CaseIterable {
         if [.benelli552X2024Test2, .benelli552X2025, .benelli552X2026].contains(self) {
             // The legacy engine fixes encoding at 30 FPS / 6 Mbps and negotiates the canvas.
             return .init(width: width, height: height, fps: 30, bitrate: 6_000_000,
-                         label: title, discoversEasyConn: true, pxcVariant: .easyConnLegacy)
+                         label: title, discoversEasyConn: true, pxcVariant: .easyConnLegacy,
+                         overridesLegacyCaptureSize: self == .benelli552X2025)
         }
         if self == .cfmoto800MTX {
             return .init(width: width, height: height, fps: 30, bitrate: 3_500_000,

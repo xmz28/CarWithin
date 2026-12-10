@@ -115,6 +115,7 @@ final class PxcConnection: @unchecked Sendable {
          variant: Variant = .standard,
          acknowledgesInstrumentLog: Bool = false,
          packageOverride: String? = nil,
+         legacyCaptureSize: (width: Int, height: Int)? = nil,
          heartbeatInterval: TimeInterval = 2.0,
          log: @escaping (String) -> Void) {
         self.heartbeatInterval = heartbeatInterval
@@ -132,7 +133,7 @@ final class PxcConnection: @unchecked Sendable {
         if variant == .easyConnLegacy {
             let destination = targetIP.isEmpty ? (Self.gateway(for: localIP) ?? "") : targetIP
             legacy = EasyConnLegacyBridge(localIP: localIP, targetIP: destination, port: Port.probe,
-                                          phone: phone, log: log)
+                                          phone: phone, captureSize: legacyCaptureSize, log: log)
         }
         #endif
     }
