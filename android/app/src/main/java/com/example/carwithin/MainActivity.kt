@@ -139,13 +139,16 @@ private val instrumentBrands = listOf(
     "贝纳利" to listOf(InstrumentModel.BENELLI_TRK, InstrumentModel.BENELLI_552X_2024),
     "无极" to listOf(InstrumentModel.VOGE_DS800X, InstrumentModel.VOGE_SR150C),
     "升仕" to listOf(InstrumentModel.ZONTES_150D, InstrumentModel.ZONTES_368E, InstrumentModel.ZONTES_368G, InstrumentModel.ZONTES_703RR),
-    "钱江" to listOf(InstrumentModel.QJ_SRT550, InstrumentModel.QJ_SAISA_450),
+    "钱江" to listOf(InstrumentModel.QJ_SRT550, InstrumentModel.QJ_SAISA_450, InstrumentModel.QJ_SAI_600_RS),
+    "豪爵" to listOf(InstrumentModel.HAOJUE_UFR150_VVL),
     "首驱" to listOf(InstrumentModel.SHOUQU_43, InstrumentModel.SHOUQU_FIVE, InstrumentModel.SHOUQU_FIVE_JPEG, InstrumentModel.SHOUQU_62),
-    "凯越" to listOf(InstrumentModel.KOVE_625X, InstrumentModel.KOVE_450RR_MAN_ISLAND_1, InstrumentModel.KOVE_450RR_MAN_ISLAND_2, InstrumentModel.KOVE_450RR_HP, InstrumentModel.KOVE_450R, InstrumentModel.KOVE_450_RALLY, InstrumentModel.KOVE_800X, InstrumentModel.KOVE_800X_HARD),
+    "凯越" to listOf(InstrumentModel.KOVE_625X, InstrumentModel.KOVE_450RR_MAN_ISLAND_1, InstrumentModel.KOVE_450RR_MAN_ISLAND_2, InstrumentModel.KOVE_450RR_HP, InstrumentModel.KOVE_450R, InstrumentModel.KOVE_450_RALLY, InstrumentModel.KOVE_800X, InstrumentModel.KOVE_800X_HARD, InstrumentModel.KOVE_800X_TRAVEL_2023),
     "摩托莫里尼" to listOf(InstrumentModel.MORINI_XCAPE_1200),
 )
 
 class MainActivity : ComponentActivity() {
+    private val startShortcutAction get() = "$packageName.START_LOCAL_CARLIFE"
+    private val stopShortcutAction get() = "$packageName.STOP_LOCAL_CARLIFE"
     private var projection by mutableStateOf<ProjectionService?>(null)
     private var wifiPermissionDenied by mutableStateOf(false)
     private var bound = false
@@ -164,6 +167,7 @@ class MainActivity : ComponentActivity() {
         override fun onServiceConnected(name: ComponentName, binder: IBinder) {
             projection = (binder as ProjectionService.LocalBinder).service
             if (resumed) projection?.resumeAntBattery()
+            runProjectionShortcut()
         }
 
         override fun onServiceDisconnected(name: ComponentName) {
@@ -278,6 +282,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        registerProjectionShortcuts()
         fullAmapEnabled = Build.VERSION.SDK_INT >= 29 && navigationPreferences.getBoolean("full_amap", false)
         enableEdgeToEdge()
         val savedHost = hostPreferences.getString("carlife_host", null)
@@ -294,6 +299,56 @@ class MainActivity : ComponentActivity() {
         installedHosts = LocalCarLifeHost.installed(this)
         honorAdapterNeedsHost = LocalCarLifeHost.honorAdapterNeedsSeparateHost { name ->
             runCatching { packageManager.getPackageInfo(name, 0) }.isSuccess
+        }
+        runProjectionShortcut()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        runProjectionShortcut()
+    }
+
+    private fun registerProjectionShortcuts() {
+        val manager = getSystemService(android.content.pm.ShortcutManager::class.java) ?: return
+        if (manager.isRateLimitingActive) return
+        fun shortcut(id: String, action: String, label: String, icon: Int) =
+            android.content.pm.ShortcutInfo.Builder(this, id)
+                .setShortLabel(label)
+                .setIcon(android.graphics.drawable.Icon.createWithResource(this, icon))
+                .setIntent(Intent(this, MainActivity::class.java).setAction(action)
+                    .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP))
+                .build()
+        runCatching {
+            manager.addDynamicShortcuts(listOf(
+                shortcut("start_carlife", startShortcutAction, "启动 CarLife", R.drawable.ic_output_screen),
+                shortcut("stop_carlife", stopShortcutAction, "停止 CarLife", R.drawable.ic_stop_screen),
+            ))
+        }
+    }
+
+    private fun runProjectionShortcut() {
+        val service = projection ?: return
+        if (!resumed) return
+        when (intent.action) {
+            startShortcutAction -> {
+                intent.action = Intent.ACTION_MAIN
+                startLocalCarLife(service)
+            }
+            stopShortcutAction -> {
+                intent.action = Intent.ACTION_MAIN
+                service.stopCarLife()
+            }
+        }
+    }
+
+    private fun startLocalCarLife(service: ProjectionService) {
+        val host = selectedHost
+        if (service.startCarLife(withInstrument = true, canReconnect = hasWifiPermission(), host = host)) {
+            service.setFullAmapPending(fullAmapEnabled)
+            if (fullAmapEnabled && !unrestricted) service.record("省电策略未设为无限制，锁屏后 CarLife 会断流")
+            if (host == null) service.record("请手动打开系统车联组件或独立百度 CarLife+")
+            else host.launch(this, service::record)
         }
     }
 
@@ -930,15 +985,7 @@ class MainActivity : ComponentActivity() {
                 Button(
                     onClick = {
                         if (state.carLifeRunning) service.stopCarLife()
-                        else {
-                            val host = selectedHost
-                            if (service.startCarLife(withInstrument = true, canReconnect = hasWifiPermission(), host = host)) {
-                                service.setFullAmapPending(fullAmapEnabled)
-                                if (fullAmapEnabled && !unrestricted) service.record("省电策略未设为无限制，锁屏后 CarLife 会断流")
-                                if (host == null) service.record("请手动打开系统车联组件或独立百度 CarLife+")
-                                else host.launch(this@MainActivity, service::record)
-                            }
-                        }
+                        else startLocalCarLife(service)
                     },
                     modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp),
                     shape = RoundedCornerShape(15.dp),

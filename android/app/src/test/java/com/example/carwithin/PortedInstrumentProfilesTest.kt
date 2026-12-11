@@ -11,6 +11,29 @@ import org.junit.Test
 
 class PortedInstrumentProfilesTest {
     @Test
+    fun travel23UsesAlignedGeometryAndItsOwnEncoderField() {
+        val request = ByteBuffer.allocate(12).order(ByteOrder.LITTLE_ENDIAN)
+            .putShort(450).putShort(834).putInt(25).putInt(2).array()
+        val reply = TailingConnection.travel23CaptureReply(request)
+        val decoded = ByteBuffer.wrap(reply).order(ByteOrder.LITTLE_ENDIAN)
+        assertEquals(8, reply.size)
+        assertEquals(0, decoded.int)
+        assertEquals(448, decoded.short.toInt())
+        assertEquals(832, decoded.short.toInt())
+    }
+
+    @Test
+    fun newEasyConnProfilesSelectTheirOwnNegotiation() {
+        val haojue = requireNotNull(InstrumentModel.HAOJUE_UFR150_VVL.profile)
+        val qianjiang = requireNotNull(InstrumentModel.QJ_SAI_600_RS.profile)
+        assertTrue(haojue.ufr150Vvl())
+        assertEquals("com.steelmate.hjcnmoto", haojue.pxcPackage("fallback"))
+        assertTrue(qianjiang.qj600Rs())
+        assertEquals(800 to 480, qianjiang.width() to qianjiang.height())
+        assertTrue(InstrumentModel.KOVE_800X_TRAVEL_2023.profile?.travel23() == true)
+    }
+
+    @Test
     fun zontesCaptureRequiresTheCurrentIdentityAndReturnsAnEightByteReply() {
         val signed = byteArrayOf(1, 2, 3)
         val body = ByteBuffer.allocate(32).order(ByteOrder.LITTLE_ENDIAN)
