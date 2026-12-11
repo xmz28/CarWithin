@@ -415,14 +415,13 @@ class MainActivity : ComponentActivity() {
             (page == Page.HOME && service != null && state.carLifeRunning && state.pictureReady)
         val hasModal = result != null || releaseDetails != null || downloadingUpdate != null
         val preserveVirtualIme = previewVisible && fullAmapEnabled && !hasModal
-        DisposableEffect(preserveVirtualIme) {
-            if (preserveVirtualIme) {
-                window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-            } else {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-            }
+        // Keep Home eligible for Back while the preview's input method belongs to the virtual display.
+        val previewFocusFlag = if (inFullscreen) WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+            else WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+        DisposableEffect(preserveVirtualIme, previewFocusFlag) {
+            if (preserveVirtualIme) window.addFlags(previewFocusFlag)
             onDispose {
-                window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+                if (preserveVirtualIme) window.clearFlags(previewFocusFlag)
             }
         }
         if (inFullscreen) {
