@@ -1065,12 +1065,23 @@ class ProjectionService : Service() {
                                        private val host: LocalCarLifeHost?,
                                        private val retryStarterRestart: Boolean) : CarLifeLink.Callback, H264Decoder.Listener {
         val browserAudio = if (wifiSound) BrowserAudioFeed() else null
-        // Xiaomi CarWith and vivo Jovi InCar (com.vivo.car.networking) both register a loopback AudioMix
-        // on USAGE_MEDIA for the CarLife session, so our replay must opt out and pick a real output.
+        // CarWith routes USAGE_MEDIA to a privileged loopback mix even when capture is disabled.
+        // Its navigation usage stays in the media volume group without feeding the replay back in.
+        private val xiaomi = host == LocalCarLifeHost.XIAOMI
         private val physicalOutput: (() -> android.media.AudioDeviceInfo?)? =
-            if (host == LocalCarLifeHost.XIAOMI || host == LocalCarLifeHost.VIVO_JOVI) ::carWithPhysicalOutput else null
-        private val mediaAudio = CarLifeAudio(browserAudio, navigation = false, excludeFromCapture = physicalOutput != null, physicalOutput = physicalOutput)
-        private val navigationAudio = CarLifeAudio(null, navigation = true, excludeFromCapture = physicalOutput != null, physicalOutput = physicalOutput)
+            if (host == LocalCarLifeHost.VIVO_JOVI) ::carWithPhysicalOutput else null
+        private val excludeFromCapture = xiaomi || physicalOutput != null
+        private val mediaAudio = CarLifeAudio(
+            browserAudio,
+            navigation = false,
+            excludeFromCapture = excludeFromCapture,
+            physicalOutput = physicalOutput,
+            phoneUsage = if (xiaomi) android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE
+                else android.media.AudioAttributes.USAGE_MEDIA,
+        )
+        private val navigationAudio = CarLifeAudio(
+            null, navigation = true, excludeFromCapture = excludeFromCapture, physicalOutput = physicalOutput,
+        )
 
         override fun onAudioFormat(navigation: Boolean, rate: Int, channels: Int, format: Int) {
             (if (navigation) navigationAudio else mediaAudio).configure(rate, channels, format)
