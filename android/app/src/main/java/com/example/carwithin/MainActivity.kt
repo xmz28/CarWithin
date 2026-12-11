@@ -140,7 +140,7 @@ private val instrumentBrands = listOf(
     "本田" to listOf(InstrumentModel.HONDA_NS150LA, InstrumentModel.HONDA_NS125LA, InstrumentModel.HONDA_NS150GX, InstrumentModel.HONDA_NWG150),
     "赛科龙" to listOf(InstrumentModel.ZONGSHEN_RT150E),
     "贝纳利" to listOf(InstrumentModel.BENELLI_TRK, InstrumentModel.BENELLI_552X_2024),
-    "无极" to listOf(InstrumentModel.VOGE_DS800X, InstrumentModel.VOGE_SR150C),
+    "无极" to listOf(InstrumentModel.VOGE_250RR, InstrumentModel.VOGE_DS800X, InstrumentModel.VOGE_SR150C),
     "升仕" to listOf(InstrumentModel.ZONTES_150D, InstrumentModel.ZONTES_368E, InstrumentModel.ZONTES_368G, InstrumentModel.ZONTES_703RR),
     "钱江" to listOf(InstrumentModel.QJ_SRT550, InstrumentModel.QJ_SAISA_450),
     "首驱" to listOf(InstrumentModel.SHOUQU_43, InstrumentModel.SHOUQU_FIVE, InstrumentModel.SHOUQU_FIVE_JPEG, InstrumentModel.SHOUQU_62),
@@ -305,7 +305,7 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
-    private enum class Page { HOME, SETTINGS, OUTPUT, VEHICLES, VEHICLE_NAME, BATTERY, BATTERY_DEVICE, BATTERY_SUPPORT, BATTERY_CARD, BATTERY_FIELDS, BATTERY_RECORDS, BATTERY_DETAILS, SOUND, ABOUT, HISTORY, DIAGNOSTICS, COFFEE, THANKS, SUPPORT_INFO, FULLSCREEN }
+    private enum class Page { HOME, SETTINGS, OUTPUT, VEHICLES, VEHICLE_NAME, BATTERY, BATTERY_DEVICE, BATTERY_SUPPORT, BATTERY_CARD, BATTERY_FIELDS, BATTERY_RECORDS, BATTERY_DETAILS, SOUND, ABOUT, HISTORY, COFFEE, THANKS, SUPPORT_INFO, FULLSCREEN }
 
     @Composable
     private fun Interface() {
@@ -321,7 +321,7 @@ class MainActivity : ComponentActivity() {
             Page.HOME -> 0
             Page.OUTPUT -> if (outputParent == Page.SETTINGS) 2 else 1
             Page.SETTINGS, Page.FULLSCREEN -> 1
-            Page.ABOUT, Page.DIAGNOSTICS, Page.VEHICLES, Page.VEHICLE_NAME, Page.BATTERY, Page.SOUND -> 2
+            Page.ABOUT, Page.VEHICLES, Page.VEHICLE_NAME, Page.BATTERY, Page.SOUND -> 2
             Page.COFFEE, Page.THANKS -> (if (supportRoot == Page.THANKS) 3 else 2) + if (destination == supportRoot) 0 else 1
             Page.BATTERY_DEVICE, Page.BATTERY_SUPPORT, Page.BATTERY_CARD, Page.BATTERY_RECORDS, Page.BATTERY_DETAILS, Page.HISTORY -> 3
             Page.BATTERY_FIELDS -> 4
@@ -401,7 +401,7 @@ class MainActivity : ComponentActivity() {
         }
         fun back() {
             page = when (page) {
-                Page.ABOUT, Page.DIAGNOSTICS, Page.VEHICLES, Page.VEHICLE_NAME, Page.BATTERY, Page.SOUND -> Page.SETTINGS
+                Page.ABOUT, Page.VEHICLES, Page.VEHICLE_NAME, Page.BATTERY, Page.SOUND -> Page.SETTINGS
                 Page.BATTERY_FIELDS -> Page.BATTERY_CARD
                 Page.BATTERY_DEVICE, Page.BATTERY_SUPPORT, Page.BATTERY_CARD, Page.BATTERY_RECORDS, Page.BATTERY_DETAILS -> Page.BATTERY
                 Page.HISTORY -> Page.ABOUT
@@ -485,7 +485,6 @@ class MainActivity : ComponentActivity() {
                             Page.SOUND -> "声音"
                             Page.ABOUT -> "关于"
                             Page.HISTORY -> "版本记录"
-                            Page.DIAGNOSTICS -> "诊断与实验"
                             Page.COFFEE -> "请我喝杯咖啡"
                             Page.THANKS -> "赞赏与支持"
                             Page.SUPPORT_INFO -> "名单说明"
@@ -582,7 +581,7 @@ class MainActivity : ComponentActivity() {
                                             result = UpdateResult("使用说明",
                                                 "1. 打开手机 Wi-Fi，让仪表进入投屏模式。\n\n" +
                                                     "2. 在「当前输出」选择局域网浏览器或仪表车型。使用仪表时，在输出设置中连接自己的仪表。\n\n" +
-                                                    "3. 回首页启动本机 CarLife。浏览器模式下，把首页显示的地址在同一 Wi-Fi 的接收设备中打开。仪表可以用动态测试图检查。")
+                                                    "3. 回首页启动本机 CarLife。浏览器模式下，把首页显示的地址在同一 Wi-Fi 的接收设备中打开。")
                                         }
                                         Rule()
                                         Setting(Icons.Outlined.Settings, Blue, "Wi-Fi 与网络") {
@@ -705,8 +704,6 @@ class MainActivity : ComponentActivity() {
                                             page = Page.COFFEE
                                         }
                                         Rule()
-                                        Setting(Icons.Outlined.Build, Indigo, "诊断与实验") { page = Page.DIAGNOSTICS }
-                                        Rule()
                                         Setting(Icons.Outlined.Info, Blue, "关于", BuildConfig.VERSION_NAME) { page = Page.ABOUT }
                                     }
                                 }
@@ -754,18 +751,6 @@ class MainActivity : ComponentActivity() {
                                 Page.HISTORY -> History { release ->
                                     releaseError = null
                                     releaseDetails = AndroidReleaseDetails(release)
-                                }
-                                Page.DIAGNOSTICS -> {
-                                    Group("CarLife") {
-                                        Setting(Icons.AutoMirrored.Outlined.ArrowForward, Blue, "仅连接 CarLife", enabled = !state.carLifeRunning && service != null) {
-                                            service?.startCarLife()
-                                        }
-                                    }
-                                    Group("连接日志") {
-                                        if (state.logs.isEmpty()) Text("暂无日志", Modifier.padding(16.dp))
-                                        else state.logs.forEach { Text(it, Modifier.padding(horizontal = 16.dp, vertical = 7.dp),
-                                            style = MaterialTheme.typography.bodySmall) }
-                                    }
                                 }
                                 Page.COFFEE, Page.THANKS -> Unit
                                 Page.SUPPORT_INFO -> SupportInfo()
@@ -1205,8 +1190,7 @@ class MainActivity : ComponentActivity() {
                 Setting(Icons.Outlined.PlayArrow, Blue, "投送 CarLife", enabled = state.connected && state.carLifeRunning) {
                     service.startOutput(false)
                 }
-                Rule()
-                Setting(ImageVector.vectorResource(R.drawable.ic_test_grid), Orange, "动态测试图", enabled = state.connected) { service.startOutput(true) }
+
             }
         }
         if (editingArea) {
