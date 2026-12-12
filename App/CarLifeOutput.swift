@@ -29,6 +29,7 @@ final class CarLifeOutput {
     private var parameters = VideoParameterSets(codec: .h264)
     private var warnedCodec = false
     private var discoverySocket: Int32 = -1
+    private var discoverySocketV6: Int32 = -1
     private var querySocket: Int32 = -1
     private var queryReplies = 0
     private var discoveryErrorLogged = false
@@ -82,6 +83,7 @@ final class CarLifeOutput {
     private func listen(port: UInt16, channel: Int, run: UUID) {
         let tcp = NWProtocolTCP.Options(); tcp.noDelay = true; tcp.enableKeepalive = true
         let parameters = NWParameters(tls: nil, tcp: tcp)
+        (parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .any
         parameters.allowLocalEndpointReuse = true
         guard let endpointPort = NWEndpoint.Port(rawValue: port),
               let listener = try? NWListener(using: parameters, on: endpointPort) else {
@@ -101,7 +103,7 @@ final class CarLifeOutput {
 
     private func accept(_ connection: NWConnection, channel: Int) {
         let peer: String
-        if case .hostPort(let host, _) = connection.endpoint { peer = "\(host)".split(separator: "%").first.map(String.init) ?? "\(host)" }
+        if case .hostPort(let host, _) = connection.endpoint { peer = Self.normalizePeerAddress("\(host)") }
         else { peer = CWL("车机") }
         if let existing = session, existing.peer != peer {
             // One head unit at a time.
@@ -196,73 +198,166 @@ final class CarLifeOutput {
 
     /// One byte to UDP 7999 makes a listening head unit connect back. Broadcast needs the multicast
     /// entitlement on iOS, which a development build may lack, so the local subnet is also swept by
-    /// unicast (at most 254 tiny datagrams every 2 s).
+    /// unicast (at most 254 tiny datagrams every 2 s). On IPv6, sends to link-local all-nodes
+    /// multicast (ff02::1) per active interface or directly to an explicit IPv6 target.
     private func discover() {
-        if discoverySocket < 0 {
-            let fd = socket(AF_INET, SOCK_DGRAM, 0)
-            guard fd >= 0 else { return }
-            var on: Int32 = 1
-            setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &on, socklen_t(MemoryLayout<Int32>.size))
-            _ = fcntl(fd, F_SETFL, O_NONBLOCK)
-            discoverySocket = fd
-        }
-        var targets: [String] = []
-        if let targetAddress { targets = [targetAddress] }
-        else {
-            targets.append("255.255.255.255")
+        var ipv4Targets: [String] = []
+        var ipv6Target: String?
+        if let targetAddress {
+            let normalized = Self.normalizePeerAddress(targetAddress)
+            if normalized.contains(":") {
+                ipv6Target = targetAddress
+            } else {
+                ipv4Targets = [normalized]
+            }
+        } else {
+            ipv4Targets.append("255.255.255.255")
             for network in Self.localNetworks() {
-                targets.append(network.broadcast)
-                targets.append(contentsOf: network.hosts)
+                ipv4Targets.append(network.broadcast)
+                ipv4Targets.append(contentsOf: network.hosts)
             }
         }
-        var failures = 0, lastError: Int32 = 0
-        for target in targets {
-            var address = sockaddr_in()
-            address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size); address.sin_family = sa_family_t(AF_INET)
-            address.sin_port = Self.discoveryPort.bigEndian
-            guard inet_pton(AF_INET, target, &address.sin_addr) == 1 else { continue }
-            var byte: UInt8 = 1
-            let sent = withUnsafePointer(to: &address) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    sendto(discoverySocket, &byte, 1, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+        var failures = 0, totalTargets = 0, lastError: Int32 = 0
+        if !ipv4Targets.isEmpty {
+            if discoverySocket < 0 {
+                let fd = socket(AF_INET, SOCK_DGRAM, 0)
+                if fd >= 0 {
+                    var on: Int32 = 1
+                    setsockopt(fd, SOL_SOCKET, SO_BROADCAST, &on, socklen_t(MemoryLayout<Int32>.size))
+                    _ = fcntl(fd, F_SETFL, O_NONBLOCK)
+                    discoverySocket = fd
                 }
             }
-            if sent < 0 { failures += 1; lastError = errno }
+            if discoverySocket >= 0 {
+                for target in ipv4Targets {
+                    var address = sockaddr_in()
+                    address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size); address.sin_family = sa_family_t(AF_INET)
+                    address.sin_port = Self.discoveryPort.bigEndian
+                    guard inet_pton(AF_INET, target, &address.sin_addr) == 1 else { continue }
+                    totalTargets += 1
+                    var byte: UInt8 = 1
+                    let sent = withUnsafePointer(to: &address) {
+                        $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                            sendto(discoverySocket, &byte, 1, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                        }
+                    }
+                    if sent < 0 { failures += 1; lastError = errno }
+                }
+            }
+        }
+        if ipv6Target != nil || targetAddress == nil {
+            if discoverySocketV6 < 0 {
+                let fd6 = socket(AF_INET6, SOCK_DGRAM, 0)
+                if fd6 >= 0 {
+                    var hops: Int32 = 1
+                    setsockopt(fd6, IPPROTO_IPV6, IPV6_MULTICAST_HOPS, &hops, socklen_t(MemoryLayout<Int32>.size))
+                    _ = fcntl(fd6, F_SETFL, O_NONBLOCK)
+                    discoverySocketV6 = fd6
+                }
+            }
+            if discoverySocketV6 >= 0 {
+                if let explicit = ipv6Target {
+                    var address = sockaddr_in6()
+                    address.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+                    address.sin6_family = sa_family_t(AF_INET6)
+                    address.sin6_port = Self.discoveryPort.bigEndian
+                    let trimmed = explicit.trimmingCharacters(in: .whitespacesAndNewlines)
+                    let unbracketed = (trimmed.hasPrefix("[") && trimmed.hasSuffix("]")) ? String(trimmed.dropFirst().dropLast()) : trimmed
+                    let parts = unbracketed.split(separator: "%", maxSplits: 1).map(String.init)
+                    if inet_pton(AF_INET6, parts[0], &address.sin6_addr) == 1 {
+                        if parts.count > 1 { address.sin6_scope_id = UInt32(parts[1]) ?? if_nametoindex(parts[1]) }
+                        totalTargets += 1
+                        var byte: UInt8 = 1
+                        let sent = withUnsafePointer(to: &address) {
+                            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                                sendto(discoverySocketV6, &byte, 1, 0, $0, socklen_t(MemoryLayout<sockaddr_in6>.size))
+                            }
+                        }
+                        if sent < 0 { failures += 1; lastError = errno }
+                    }
+                } else {
+                    for iface in Self.localIPv6Interfaces() {
+                        var ifIndex = iface
+                        setsockopt(discoverySocketV6, IPPROTO_IPV6, IPV6_MULTICAST_IF, &ifIndex, socklen_t(MemoryLayout<UInt32>.size))
+                        var address = sockaddr_in6()
+                        address.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+                        address.sin6_family = sa_family_t(AF_INET6)
+                        address.sin6_port = Self.discoveryPort.bigEndian
+                        address.sin6_scope_id = iface
+                        guard inet_pton(AF_INET6, "ff02::1", &address.sin6_addr) == 1 else { continue }
+                        totalTargets += 1
+                        var byte: UInt8 = 1
+                        let sent = withUnsafePointer(to: &address) {
+                            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                                sendto(discoverySocketV6, &byte, 1, 0, $0, socklen_t(MemoryLayout<sockaddr_in6>.size))
+                            }
+                        }
+                        if sent < 0 { failures += 1; lastError = errno }
+                    }
+                }
+            }
         }
         if failures > 0, !discoveryErrorLogged {
             discoveryErrorLogged = true
-            log(CWL("CarLife 发现包有 {1}/{2} 个发送失败（errno {3}）；广播在 iOS 上可能被限制，仍会逐个地址发送。找不到车机时请填写车机 IP", [String(describing: failures), String(describing: targets.count), String(describing: lastError)]))
+            log(CWL("CarLife 发现包有 {1}/{2} 个发送失败（errno {3}）；广播在 iOS 上可能被限制，仍会逐个地址发送。找不到车机时请填写车机 IP", [String(describing: failures), String(describing: totalTargets), String(describing: lastError)]))
         }
     }
 
     // Some receivers query the phone on UDP 8999 instead of reacting to the 7999 beacon.
     // Kept on the session queue so restart/stop cannot race a receive on a reused descriptor.
     private func listenForDiscoveryQueries() {
-        let fd = socket(AF_INET, SOCK_DGRAM, 0)
-        guard fd >= 0 else { log("CarLife UDP 8999 socket failed: \(errno)"); return }
-        var address = sockaddr_in()
-        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
-        address.sin_family = sa_family_t(AF_INET)
-        address.sin_port = UInt16(8999).bigEndian
-        let result = withUnsafePointer(to: &address) {
-            $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+        var fd = socket(AF_INET6, SOCK_DGRAM, 0)
+        var dualStackBound = false
+        if fd >= 0 {
+            var off: Int32 = 0
+            var on: Int32 = 1
+            setsockopt(fd, IPPROTO_IPV6, IPV6_V6ONLY, &off, socklen_t(MemoryLayout<Int32>.size))
+            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
+            var address = sockaddr_in6()
+            address.sin6_len = UInt8(MemoryLayout<sockaddr_in6>.size)
+            address.sin6_family = sa_family_t(AF_INET6)
+            address.sin6_port = UInt16(8999).bigEndian
+            address.sin6_addr = in6addr_any
+            let result = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in6>.size))
+                }
+            }
+            if result == 0, fcntl(fd, F_SETFL, O_NONBLOCK) == 0 {
+                dualStackBound = true
+            } else {
+                close(fd); fd = -1
             }
         }
-        guard result == 0, fcntl(fd, F_SETFL, O_NONBLOCK) == 0 else {
-            let failure = errno; close(fd)
-            log("CarLife UDP 8999 listen failed: \(failure)"); return
+        if !dualStackBound {
+            fd = socket(AF_INET, SOCK_DGRAM, 0)
+            guard fd >= 0 else { log("CarLife UDP 8999 socket failed: \(errno)"); return }
+            var on: Int32 = 1
+            setsockopt(fd, SOL_SOCKET, SO_REUSEADDR, &on, socklen_t(MemoryLayout<Int32>.size))
+            var address = sockaddr_in()
+            address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+            address.sin_family = sa_family_t(AF_INET)
+            address.sin_port = UInt16(8999).bigEndian
+            let result = withUnsafePointer(to: &address) {
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.bind(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
+            }
+            guard result == 0, fcntl(fd, F_SETFL, O_NONBLOCK) == 0 else {
+                let failure = errno; close(fd)
+                log("CarLife UDP 8999 listen failed: \(failure)"); return
+            }
         }
         querySocket = fd
-        log("CarLife discovery: UDP 8999 listening; UDP 7999 beacon enabled")
+        log("CarLife discovery: UDP 8999 listening (\(dualStackBound ? "IPv4/IPv6 dual-stack" : "IPv4")); UDP 7999 beacon enabled")
     }
 
     private func receiveDiscoveryQueries() {
         guard querySocket >= 0 else { return }
         // Bound the work per tick even when another device floods this port.
         for _ in 0..<32 {
-            var address = sockaddr_in()
-            var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+            var address = sockaddr_storage()
+            var length = socklen_t(MemoryLayout<sockaddr_storage>.size)
             var bytes = [UInt8](repeating: 0, count: 2048)
             let count = withUnsafeMutablePointer(to: &address) { pointer in
                 pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
@@ -270,10 +365,16 @@ final class CarLifeOutput {
                 }
             }
             guard count >= 0 else { return }
-            guard let host = inet_ntoa(address.sin_addr) else { continue }
-            let peer = String(cString: host)
-            let allowed = targetAddress.map { $0 == peer }
-                ?? Self.localNetworks().contains { $0.hosts.contains(peer) }
+            guard let (peer, peerPort) = Self.extractPeer(from: address) else { continue }
+            let allowed: Bool
+            if let targetAddress {
+                allowed = Self.normalizePeerAddress(targetAddress).caseInsensitiveCompare(peer) == .orderedSame
+            } else if peer.contains(":") {
+                let lower = peer.lowercased()
+                allowed = lower != "::1" && lower != "::" && !lower.hasPrefix("ff")
+            } else {
+                allowed = Self.localNetworks().contains { $0.hosts.contains(peer) }
+            }
             guard allowed else { continue }
             let text = String(decoding: bytes.prefix(count), as: UTF8.self)
             guard text.contains("carlifehost") else { continue }
@@ -290,9 +391,69 @@ final class CarLifeOutput {
             }
             queryReplies += 1
             if queryReplies == 1 || queryReplies % 30 == 0 {
-                log("CarLife discovery query from \(peer):\(UInt16(bigEndian: address.sin_port)); ready reply \(sent == reply.count ? "sent" : "failed")")
+                log("CarLife discovery query from \(peer):\(peerPort); ready reply \(sent == reply.count ? "sent" : "failed")")
             }
         }
+    }
+
+    private static func normalizePeerAddress(_ raw: String) -> String {
+        var value = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        if value.hasPrefix("["), value.hasSuffix("]") {
+            value = String(value.dropFirst().dropLast())
+        }
+        if let pct = value.firstIndex(of: "%") {
+            value = String(value[..<pct])
+        }
+        if value.lowercased().hasPrefix("::ffff:") {
+            let mapped = String(value.dropFirst(7))
+            var ipv4 = in_addr()
+            if inet_pton(AF_INET, mapped, &ipv4) == 1 { return mapped }
+        }
+        return value
+    }
+
+    private static func extractPeer(from storage: sockaddr_storage) -> (String, UInt16)? {
+        var copy = storage
+        if copy.ss_family == sa_family_t(AF_INET) {
+            return withUnsafePointer(to: &copy) {
+                $0.withMemoryRebound(to: sockaddr_in.self, capacity: 1) { ptr in
+                    var addr = ptr.pointee.sin_addr
+                    var buf = [CChar](repeating: 0, count: Int(INET_ADDRSTRLEN))
+                    guard inet_ntop(AF_INET, &addr, &buf, socklen_t(buf.count)) != nil else { return nil }
+                    return (String(cString: buf), UInt16(bigEndian: ptr.pointee.sin_port))
+                }
+            }
+        } else if copy.ss_family == sa_family_t(AF_INET6) {
+            return withUnsafePointer(to: &copy) {
+                $0.withMemoryRebound(to: sockaddr_in6.self, capacity: 1) { ptr in
+                    var addr = ptr.pointee.sin6_addr
+                    var buf = [CChar](repeating: 0, count: Int(INET6_ADDRSTRLEN))
+                    guard inet_ntop(AF_INET6, &addr, &buf, socklen_t(buf.count)) != nil else { return nil }
+                    return (normalizePeerAddress(String(cString: buf)), UInt16(bigEndian: ptr.pointee.sin6_port))
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func localIPv6Interfaces() -> [UInt32] {
+        var first: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&first) == 0 else { return [] }
+        defer { freeifaddrs(first) }
+        var seen = Set<UInt32>()
+        var result: [UInt32] = []
+        var current = first
+        while let entry = current {
+            defer { current = entry.pointee.ifa_next }
+            let name = String(cString: entry.pointee.ifa_name)
+            guard name.hasPrefix("en") || name.hasPrefix("bridge"),
+                  entry.pointee.ifa_flags & UInt32(IFF_UP) != 0,
+                  entry.pointee.ifa_flags & UInt32(IFF_MULTICAST) != 0,
+                  let address = entry.pointee.ifa_addr, address.pointee.sa_family == UInt8(AF_INET6) else { continue }
+            let idx = if_nametoindex(name)
+            if idx != 0, seen.insert(idx).inserted { result.append(idx) }
+        }
+        return result
     }
 
     private struct LocalNetwork { let broadcast: String; let hosts: [String] }
@@ -330,6 +491,7 @@ final class CarLifeOutput {
         session?.close(reason: CWL("CarPlay 已停止")); session = nil
         parameters = VideoParameterSets(codec: .h264); warnedCodec = false
         if discoverySocket >= 0 { close(discoverySocket); discoverySocket = -1 }
+        if discoverySocketV6 >= 0 { close(discoverySocketV6); discoverySocketV6 = -1 }
         discoveryErrorLogged = false
         if querySocket >= 0 { close(querySocket); querySocket = -1 }
         queryReplies = 0

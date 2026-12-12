@@ -433,7 +433,10 @@ final class NativeReceiver {
     private func listen(configuration: ReceiverConfiguration, identity: AccessoryIdentity, port: UInt16?, onReady: ((UInt16) -> Void)?) {
         let generation = self.generation
         do {
-            let candidate = try NWListener(using: .tcp, on: port.flatMap(NWEndpoint.Port.init(rawValue:)) ?? .any)
+            let tcpParameters = NWParameters.tcp
+            (tcpParameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .any
+            tcpParameters.allowLocalEndpointReuse = true
+            let candidate = try NWListener(using: tcpParameters, on: port.flatMap(NWEndpoint.Port.init(rawValue:)) ?? .any)
             if let airPlayIdentity {
                 let features = CarPlayInfo.features(audio: configuration.audioEnabled)
                 let txt: [String: String] = ["deviceid": configuration.deviceID,
@@ -478,7 +481,10 @@ final class NativeReceiver {
                 let id = UUID(); self.connections[id] = connection
                 let state = SessionState(credentials: self.airPlayIdentity)
                 self.sessions[id] = state
-                if case .hostPort(let host, _) = connection.endpoint { state.peerAddress = "\(host)" }
+                if case .hostPort(let host, _) = connection.endpoint {
+                    let raw = "\(host)"
+                    state.peerAddress = raw.lowercased().hasPrefix("::ffff:") ? ReceiverConfiguration.normalizeIPAddress(raw) : raw
+                }
                 connection.stateUpdateHandler = { [weak self, weak connection] update in
                     guard let self, let connection else { return }
                     guard !self.usesKoveVideoLifecycle || (self.connections[id] === connection && self.sessions[id] === state) else { return }

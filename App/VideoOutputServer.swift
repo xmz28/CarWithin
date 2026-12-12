@@ -200,11 +200,12 @@ final class VideoOutputServer {
         // Small frame tails and control replies must not wait for Nagle.
         let tcp = NWProtocolTCP.Options(); tcp.noDelay = true
         let plain = NWParameters(tls: nil, tcp: tcp)
+        (plain.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .any
         plain.allowLocalEndpointReuse = true
         listener = makeListener(port: port, parameters: plain, secure: false, run: run)
         guard let securePort else { return }
         do {
-            let addresses = ReceiverConfiguration.localIPv4Addresses()
+            let addresses = ReceiverConfiguration.localIPv4Addresses() + ReceiverConfiguration.localIPv6Addresses()
             let tlsIdentity = try LocalTLSIdentity.load(addresses: addresses)
             onLog?(CWL("{1}浏览器 HTTPS 证书（{2}）", [String(describing: tlsIdentity.created ? CWL("已生成") : CWL("已载入")), String(describing: addresses.joined(separator: ", "))]))
             if !tlsIdentity.rootDER.isEmpty { onLog?(CWL("HTTPS 根证书 SHA-256：{1}", [String(describing: LocalTLSIdentity.fingerprint(tlsIdentity.rootDER))])) }
@@ -216,6 +217,7 @@ final class VideoOutputServer {
             sec_protocol_options_set_min_tls_protocol_version(tls.securityProtocolOptions, .TLSv12)
             let secureTCP = NWProtocolTCP.Options(); secureTCP.noDelay = true
             let parameters = NWParameters(tls: tls, tcp: secureTCP)
+            (parameters.defaultProtocolStack.internetProtocol as? NWProtocolIP.Options)?.version = .any
             parameters.allowLocalEndpointReuse = true
             self.securePort = securePort
             httpsRoot = tlsIdentity.rootDER
