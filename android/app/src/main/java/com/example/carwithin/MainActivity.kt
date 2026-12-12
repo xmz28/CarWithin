@@ -680,7 +680,8 @@ class MainActivity : ComponentActivity() {
                                                     navigationPreferences.edit().putBoolean("full_amap", enabled).apply()
                                                 })
                                             })
-                                            if (fullAmapEnabled && state.model != InstrumentModel.BROWSER) {
+                                            if ((fullAmapEnabled || state.model == InstrumentModel.CFMOTO_800MTX) &&
+                                                state.model != InstrumentModel.BROWSER) {
                                                 Rule()
                                                 var resolutionExpanded by remember { mutableStateOf(false) }
                                                 Box {
@@ -688,6 +689,7 @@ class MainActivity : ComponentActivity() {
                                                         ?: (state.resolvedCanvasWidth to state.resolvedCanvasHeight)
                                                     val resValue = when (state.resolutionMode) {
                                                         CarLifeResolutionMode.PHONE_PROPORTIONAL,
+                                                        CarLifeResolutionMode.INSTRUMENT_SMOOTH,
                                                         CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL ->
                                                             "${state.resolutionMode.title}（${currentCanvas.first}×${currentCanvas.second}）"
                                                         else -> state.resolutionMode.title
@@ -699,6 +701,7 @@ class MainActivity : ComponentActivity() {
                                                             val size = service?.resolvedCanvasFor(mode, state.model)
                                                             val label = when (mode) {
                                                                 CarLifeResolutionMode.PHONE_PROPORTIONAL,
+                                                                CarLifeResolutionMode.INSTRUMENT_SMOOTH,
                                                                 CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL ->
                                                                     if (size != null) "${mode.title} · ${size.first}×${size.second}（${mode.note}）"
                                                                     else "${mode.title}（${mode.note}）"
