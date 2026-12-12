@@ -734,6 +734,14 @@ class ProjectionService : Service() {
         endVehicleNavigation()
         if (!state.value.testPattern) {
             stopOutput()
+            val bleLink = easyConnBleLink
+            if (bleLink != null) {
+                easyConnBleLink = null
+                bleLink.close()
+                apRoute = false
+                route = null
+                mutableState.update { it.copy(connected = false, connecting = false, connection = "仪表未连接") }
+            }
             mutableState.update { it.copy(output = "投屏已停止") }
         }
         session.close()
