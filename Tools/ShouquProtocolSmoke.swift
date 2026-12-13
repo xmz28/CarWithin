@@ -33,11 +33,13 @@ private final class Box<T>: @unchecked Sendable {
         rejected = false
         do { _ = try ShouquProtocol.imageResponse(Data([255,216])+Data(repeating:0,count:ShouquProtocol.maximumJPEGBytes)+Data([255,217])) } catch { rejected = true }
         try expect(rejected,"oversized JPEG rejected")
-        try session(jpeg)
+        try session(jpeg, testControlRecovery: true)
         let h264 = Data([0, 0, 0, 1, 0x65, 0xaa])
-        try session(h264, videoSize: (800, 432))
+        try session(h264, videoSize: (800, 432), testControlRecovery: true)
         try session(h264, videoSize: (1024, 512))
         try session(h264, videoSize: (1024, 512), reportedSize: (1024, 544))
+        try session(jpeg, jpeg5: true)
+        try session(h264, videoSize: (1024, 512), pushVideo: true)
         print("PASS Shouqu SQ 800×432 / 1024×512 / 1024×544: fixed control tags, SN ACK, panel echo, H.264 and empty polls")
         try cancelledStartup()
         print("PASS Shouqu: captured byte fixtures, dimensions, fragmented hello, multiple reverse controls, fresh RSA HUID proof, 10711 handshake/view/heartbeat, JPEG polling/static dedupe, initialization, stop and restart")
@@ -68,19 +70,23 @@ private final class Box<T>: @unchecked Sendable {
         try expect(done.wait(timeout:.now()+2) == .success && failed.get(),"stop wakes incomplete handshake")
     }
     static func session(_ frame: Data, videoSize: (width: Int, height: Int)? = nil,
-                        reportedSize: (width: Int, height: Int)? = nil) throws {
+                        reportedSize: (width: Int, height: Int)? = nil, jpeg5: Bool = false, pushVideo: Bool = false,
+                        testControlRecovery: Bool = false) throws {
         let local = "127.0.0.1"
         // Reserve all four ephemeral ports together, never bind the user's actual instrument ports.
-        let reservations = try (0..<4).map { _ in try TailingSocket.listening(localIP:local,port:0) }
+        let reservations = try (0..<6).map { _ in try TailingSocket.listening(localIP:local,port:0) }
         let numbers = try reservations.map { try $0.localPort }
         let hello = reservations[0]
-        let ports = ShouquPorts(control:numbers[1],view:numbers[2],image:numbers[3],hello:numbers[0])
+        let ports = ShouquPorts(control:numbers[1],view:numbers[2],image:numbers[3],hello:numbers[0],media:numbers[4],video:numbers[5])
         reservations.dropFirst().forEach { $0.close() }
         defer { reservations.forEach { $0.close() } }
         let identity = try TailingIdentity.generate()
-        let connection = ShouquConnection(local:local,target:local,videoSize:videoSize,ports:ports,identityProvider:{ identity },log:{ _ in })
-        let isSQ = videoSize != nil
-        let expectedSize = reportedSize ?? videoSize ?? (480, 208)
+        let controlDropped = DispatchSemaphore(value: 0)
+        let connection = ShouquConnection(local:local,target:local,videoSize:videoSize,jpeg5:jpeg5,pushVideo:pushVideo,ports:ports,identityProvider:{ identity },log: {
+            if $0.contains("保留图像通道") { controlDropped.signal() }
+        })
+        let isSQ = videoSize != nil && !pushVideo
+        let expectedSize = reportedSize ?? videoSize ?? (jpeg5 ? (800, 432) : (480, 208))
         var panel = Data()
         panel.appendLE(UInt16(expectedSize.width))
         panel.appendLE(UInt16(expectedSize.height))
@@ -132,6 +138,22 @@ private final class Box<T>: @unchecked Sendable {
                 }
                 try sendA(ctl,0x20000)
                 try expect(try readA(ctl).command == 0x20001,"session ACK")
+                if pushVideo {
+                    let mediaChannel = try open(ports.media)
+                    try mediaChannel.write(TailingProtocol.auxiliary(16, token: 33, payload: dimensions))
+                    let config = try TailingProtocol.readAuxiliary { try mediaChannel.readExactly($0) }
+                    try expect(config.command == 17 && config.token == 33 &&
+                               config.payload == Data([2,0,0,0]) + dimensions + Data([0]), "10921 media reply")
+                    try mediaChannel.write(TailingProtocol.auxiliary(112, token: 34))
+                    try expect(try TailingProtocol.readAuxiliary { try mediaChannel.readExactly($0) }.command == 113, "10921 stream start ACK")
+                    let videoChannel = try open(ports.video)
+                    ready.signal()
+                    _ = offered.wait(timeout:.now()+4)
+                    let length = Int(try videoChannel.readExactly(4).uint32LE(0))
+                    try expect(length == frame.count, "10920 server pushes a length-prefixed frame without a poll")
+                    try expect(try videoChannel.readExactly(length) == frame, "10920 H.264 frame bytes")
+                    return
+                }
                 let media = try open(ports.view)
                 var body = dimensions; body.append(Data(repeating:0,count:28))
                 body.append(Data(try identity.sign("fixture-shouqu-identity").base64EncodedString().utf8))
@@ -140,7 +162,7 @@ private final class Box<T>: @unchecked Sendable {
                 try expect(response.command == 0x11 && response.token == (isSQ ? 0 : 9) && response.payload == Data([1,0,0,0]) + dimensions + Data([1,0,0,0]),"identity view ACK")
                 let view: [String: Any] = isSQ
                     ? ["screenPhysicsSize": ["physWidth": "0.00", "physHeight": "0.00"], "mirrorFeature": 0]
-                    : ["viewAreaConfig": ["viewAreas": [["width": 480, "height": 208]]]]
+                    : ["viewAreaConfig": ["viewAreas": [["width": expectedSize.width, "height": expectedSize.height]]]]
                 try media.write(TailingProtocol.auxiliary(0x60, payload: TailingProtocol.json(view)))
                 let config = try TailingProtocol.readAuxiliary { try media.readExactly($0) }
                 try expect(config.command == 0x61 && config.payload == Data("{\"viewAreaConfig\":{\"state\":0}}".utf8),"compact view ACK")
@@ -158,6 +180,7 @@ private final class Box<T>: @unchecked Sendable {
                     try expect(length == expectedLength,"new frame then empty poll")
                     if length > 0 { try expect(try image.readExactly(length) == frame,"frame bytes") }
                 }
+                var activeImage = image
                 if !isSQ {
                     try connection.send(frame)
                     try image.write(Data([0x72,0,0,0,0,0,0,0]))
@@ -168,6 +191,11 @@ private final class Box<T>: @unchecked Sendable {
                     try expect(try image.readExactly(frame.count) == frame, "resend exact JPEG")
                     try image.write(Data([0x72,0,0,0,0,0,0,0]))
                     try expect(try image.readExactly(4) == Data([0,0,0,0]), "resend is rate limited")
+                    let replacement = try open(ports.image)
+                    activeImage = replacement
+                    try replacement.write(Data([0x72,0,0,0,0,0,0,0]))
+                    try expect(try replacement.readExactly(4).uint32LE(0) == UInt32(frame.count), "replacement JPEG connection gets cached frame")
+                    try expect(try replacement.readExactly(frame.count) == frame, "replacement JPEG frame bytes")
                 }
                 var commands = Set<UInt32>()
                 for _ in 0..<11 {
@@ -176,6 +204,26 @@ private final class Box<T>: @unchecked Sendable {
                     if commands.contains(0x200e0) && commands.contains(0x70000000) { break }
                 }
                 try expect(Set<UInt32>([0x204c0,0x20490,0x20020,0x20210,0x201e0,0x200e0,0x70000000]).isSubset(of:commands),"initialization sequence and ping")
+                if testControlRecovery {
+                    ctl.close()
+                    try expect(controlDropped.wait(timeout: .now() + 2) == .success, "control loss preserves live video")
+                    if isSQ { try connection.sendVideo(frame) }
+                    else { Thread.sleep(forTimeInterval: 1.1) }
+                    try activeImage.write(TailingProtocol.auxiliary(0x72))
+                    try expect(try activeImage.readExactly(4).uint32LE(0) == UInt32(frame.count), "video continues without control")
+                    try expect(try activeImage.readExactly(frame.count) == frame, "same image connection keeps sending")
+                    for _ in 0..<2 {
+                        let recovery = try hello.accept(remoteIP: local)
+                        defer { recovery.close() }
+                        try expect(try TailingProtocol.readControl { try recovery.readExactly($0) }.command == 0x70000010, "control recovery hello")
+                        try recovery.write(reply)
+                    }
+                    let resumed = try open(ports.control)
+                    try exchangeCaps(resumed, false)
+                    try sendA(resumed, 0x20000)
+                    try expect(try readA(resumed).command == 0x20001, "control rejoined after second hello")
+                    try connection.checkHealth()
+                }
                 if reportedSize != nil {
                     // The dashboard keeps polling and sending view heartbeats while control replies are quiet.
                     for _ in 0..<16 {
@@ -193,14 +241,14 @@ private final class Box<T>: @unchecked Sendable {
         let size = try connection.start()
         try expect(size.0 == expectedSize.width && size.1 == expectedSize.height,"ready only after all channels")
         try expect(ready.wait(timeout:.now()+2) == .success,"reverse image ready")
-        if isSQ { try connection.sendVideo(frame) }
+        if videoSize != nil { try connection.sendVideo(frame) }
         else { try connection.send(frame) }
         offered.signal()
-        try expect(done.wait(timeout:.now()+(reportedSize == nil ? 8 : 25)) == .success,"simulator ended")
+        try expect(done.wait(timeout:.now()+(testControlRecovery ? 15 : (reportedSize == nil ? 8 : 25))) == .success,"simulator ended")
         if let error = peerError.get() { throw error }
         connection.close()
         var failed = false
-        do { if isSQ { try connection.sendVideo(frame) } else { try connection.send(frame) } } catch { failed = true }
+        do { if videoSize != nil { try connection.sendVideo(frame) } else { try connection.send(frame) } } catch { failed = true }
         try expect(failed,"sending after stop rejected")
         // Ports must be released for immediate user retry.
         let restarted = try [ports.control,ports.view,ports.image].map { try TailingSocket.listening(localIP:local,port:$0) }

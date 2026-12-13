@@ -138,9 +138,20 @@ enum NinebotSocketError: LocalizedError {
         }
     }
 
+    var isAddressInUse: Bool {
+        if case .operation(_, EADDRINUSE) = self { return true }
+        return false
+    }
+
     var isRoutingError: Bool {
         guard case .operation(_, let code) = self else { return false }
         return Self.isRoutingError(code)
+    }
+
+    /// A broken socket must be reopened even if Wi-Fi still has the same IP.
+    var requiresRebind: Bool {
+        guard case .operation(_, let code) = self else { return false }
+        return code == EPIPE || Self.isRoutingError(code)
     }
 
     var errorDescription: String? {

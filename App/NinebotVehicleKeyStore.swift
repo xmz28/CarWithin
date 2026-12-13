@@ -28,7 +28,11 @@ struct NinebotVehicleKeyStore {
         }
     }
 
-    private let service = "local.tds.carkit.ninebot.ble-v2"
+    private let service: String
+
+    init(profileSuffix: String = "") {
+        service = "local.tds.carkit.ninebot.ble-v2" + profileSuffix
+    }
 
     /// Delete the exact vehicle record, including confirmed and pending keys.
     /// This deliberately does not load/decode it first: corrupt records must be removable.
@@ -46,13 +50,9 @@ struct NinebotVehicleKeyStore {
         if status == errSecItemNotFound { return Record() }
         guard status == errSecSuccess else { throw Failure.system(status) }
         guard let data = result as? Data,
-              let record = try? JSONDecoder().decode(Record.self, from: data)
+              let record = try? JSONDecoder().decode(Record.self, from: data),
+              [record.confirmedKey, record.pendingKey].allSatisfy({ $0 == nil || $0!.count == 32 || $0!.count == 16 })
         else { throw Failure.invalidRecord }
-        // 拆分原复合闭包，避免 Swift 编译器对该表达式类型检查超时（逻辑等价）。
-        let keys: [Data?] = [record.confirmedKey, record.pendingKey]
-        for key in keys {
-            if let key, key.count != 32 && key.count != 16 { throw Failure.invalidRecord }
-        }
         return record
     }
 

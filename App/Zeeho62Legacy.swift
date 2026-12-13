@@ -4,8 +4,85 @@ import Foundation
 import VideoToolbox
 
 // Original CarWithin v1.0.3 6.2-inch stack, isolated from SE+ adaptations.
-// Explicit adapters: IP discovery and AE6 1024×484 media/encoder negotiation.
+// The connection and media negotiation stay in the original 6.2-inch stack.
 enum Zeeho62Legacy {
+    /// Owned by the receiver queue. Every attempt gets a new legacy session and fresh codec state.
+    final class ReconnectingOutput: @unchecked Sendable {
+        private let queue: DispatchQueue
+        private let output = ZeehoOutput()
+        private var run = UUID()
+        private var reconnectSince: TimeInterval?
+        private var retryAttempt = 0
+
+        init(queue: DispatchQueue) { self.queue = queue }
+
+        func setBMSOverlay(_ image: CGImage?, configuration: ANTBMSCardConfiguration) {
+            output.setBMSOverlay(image, configuration: configuration)
+        }
+
+        func append(_ data: Data, codec: VideoCodec, keyframe: Bool) {
+            output.append(data, codec: codec, keyframe: keyframe)
+        }
+
+        func stop() {
+            run = UUID()
+            reconnectSince = nil
+            retryAttempt = 0
+            output.stop()
+        }
+
+        func start(localAddress: String, targetAddress: String, phone: TailingPhoneInfo,
+                   onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
+                   requestKeyframe: @escaping () -> Void, onReconnected: @escaping (String) -> Void,
+                   onGiveUp: @escaping () -> Void) {
+            stop()
+            let token = run
+
+            func retry(_ owner: ReconnectingOutput) {
+                let delays: [TimeInterval] = [1.5, 3, 5]
+                let delay = delays[owner.retryAttempt]
+                owner.retryAttempt = min(owner.retryAttempt + 1, delays.count - 1)
+                owner.queue.asyncAfter(deadline: .now() + delay) { [weak owner] in
+                    guard let owner, owner.run == token, let since = owner.reconnectSince else { return }
+                    guard ProcessInfo.processInfo.systemUptime - since < 180 else {
+                        onGiveUp()
+                        return
+                    }
+                    guard let current = ReceiverConfiguration.wifiIPv4Address(),
+                          TailingDiscovery.isOnSameSubnet(localIP: current, peerIP: localAddress) else {
+                        retry(owner)
+                        return
+                    }
+                    connect(owner, current)
+                }
+            }
+
+            func connect(_ owner: ReconnectingOutput, _ address: String) {
+                owner.output.start(localAddress: address, targetAddress: targetAddress, phone: phone,
+                    onState: onState, onLog: onLog, requestKeyframe: requestKeyframe,
+                    onConnectionChanged: { [weak owner] connected in
+                        owner?.queue.async { [weak owner] in
+                            guard let owner, owner.run == token else { return }
+                            if connected {
+                                guard owner.reconnectSince != nil else { return }
+                                owner.reconnectSince = nil
+                                owner.retryAttempt = 0
+                                onLog("极核 6.2 寸已重新握手（本机 Wi-Fi \(address)），等待新画面")
+                                onReconnected(address)
+                            } else {
+                                owner.output.stop()
+                                if owner.reconnectSince == nil { owner.reconnectSince = ProcessInfo.processInfo.systemUptime }
+                                onLog("极核 6.2 寸输出中断，等待重新连接仪表")
+                                retry(owner)
+                            }
+                        }
+                    })
+            }
+
+            connect(self, localAddress)
+        }
+    }
+
     // BEGIN ORIGINAL62 output
     /// Runs codecs and UDP writes off the CarPlay receive queue.
     final class ZeehoOutput {
@@ -28,10 +105,9 @@ enum Zeeho62Legacy {
 
         func start(localAddress: String, targetAddress: String, phone: TailingPhoneInfo, onState: @escaping (String) -> Void,
                    onLog: @escaping (String) -> Void, requestKeyframe: @escaping () -> Void,
-                   onFailure: ((String) -> Void)? = nil) {
+                   onConnectionChanged: @escaping (Bool) -> Void) {
             stop()
-            let next = Session(queue: queue, localAddress: localAddress, targetAddress: targetAddress, phone: phone, onState: onState, onLog: onLog, requestKeyframe: requestKeyframe,
-                               onFailure: onFailure)
+            let next = Session(queue: queue, localAddress: localAddress, targetAddress: targetAddress, phone: phone, onState: onState, onLog: onLog, requestKeyframe: requestKeyframe, onConnectionChanged: onConnectionChanged)
             session = next
             queue.sync { next.setBMSOverlay(bmsImage, configuration: bmsConfiguration) }
             next.start()
@@ -50,14 +126,11 @@ enum Zeeho62Legacy {
         }
 
         private final class Session: @unchecked Sendable {
-            /// ZEEHO_KEY: 每帧 autoreleasepool 的返回值，替代原来的 continue/break。
-            private enum FrameOutcome: Equatable { case again, stop }
             let queue: DispatchQueue
             let onState: (String) -> Void
             let onLog: (String) -> Void
             let requestKeyframe: () -> Void
-            /// ZEEHO_KEY: 极核通道彻底失败时通知上层（用于按键恢复的重试判断）。
-            let onFailure: ((String) -> Void)?
+            let onConnectionChanged: (Bool) -> Void
             private let lock = NSLock()
             private var cancelled = false
             private var acceptingFrames = true
@@ -73,18 +146,12 @@ enum Zeeho62Legacy {
             private var parameters = VideoParameterSets(codec: .h264)
             private var waitingForIDR = true
             private var latest: CVPixelBuffer?
-            /// ZEEHO_KEY: 复用缩放/叠加用的像素缓冲，避免每帧新建 IOSurface。
-            private var framePool: CVPixelBufferPool?
-            private var framePoolSize: CGSize?
-            private var bmsOverlay: CIImage?
-            private var bmsConfiguration = ANTBMSCardConfiguration()
+            private let canvas = InstrumentVideoCanvas()
 
             func setBMSOverlay(_ image: CGImage?, configuration: ANTBMSCardConfiguration) {
-                bmsOverlay = image.map { CIImage(cgImage: $0) }
-                bmsConfiguration = configuration
+                canvas.setBMSOverlay(image, configuration: configuration)
             }
 
-            private lazy var compositor = CIContext(options: [.useSoftwareRenderer: true, .cacheIntermediates: false])
             private var fresh = false
             private let origin = ProcessInfo.processInfo.systemUptime
             private var lastFrame = -Double.infinity
@@ -97,14 +164,14 @@ enum Zeeho62Legacy {
             private var status = ""
 
             init(queue: DispatchQueue, localAddress: String, targetAddress: String, phone: TailingPhoneInfo, onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
-                 requestKeyframe: @escaping () -> Void, onFailure: ((String) -> Void)? = nil) {
+                 requestKeyframe: @escaping () -> Void, onConnectionChanged: @escaping (Bool) -> Void) {
                 self.queue = queue
                 self.connection = TailingConnection(localIP: localAddress, targetIP: targetAddress,
                     profile: .zeeho62, phone: phone, log: onLog)
                 self.onState = onState
                 self.onLog = onLog
                 self.requestKeyframe = requestKeyframe
-                self.onFailure = onFailure
+                self.onConnectionChanged = onConnectionChanged
             }
 
             func start() {
@@ -113,23 +180,21 @@ enum Zeeho62Legacy {
                     do {
                         try connection.start()
                         guard active else { return }
+                        onConnectionChanged(true)
                         report("仪表已连接，等待 CarPlay 画面…")
                         var first = true
                         var nextFrame = ProcessInfo.processInfo.systemUptime
-                        // ZEEHO_KEY: 这个 while 跑在一个 GCD 后台 block 里，如果不在每帧套
-                        // autoreleasepool，整轮投屏期间产生的临时对象（CIImage、编码数据、
-                        // JSON/Data 等）都不会释放。实测跑 3~4 分钟虚拟内存涨到 3.3 GB，
-                        // 被 jetsam 以 per-process-limit 直接杀掉，表现就是投屏自己消失。
                         while active {
-                            let outcome: FrameOutcome = try autoreleasepool {
+                            var shouldStop = false
+                            try autoreleasepool {
                                 try connection.checkHealth()
                                 let ready = queue.sync { latest != nil }
-                                if !ready { Thread.sleep(forTimeInterval: 0.05); return .again }
+                                if !ready { Thread.sleep(forTimeInterval: 0.05); return }
                                 let remaining = nextFrame - ProcessInfo.processInfo.systemUptime
-                                if remaining > 0 { Thread.sleep(forTimeInterval: min(remaining, 0.04)); return .again }
+                                if remaining > 0 { Thread.sleep(forTimeInterval: min(remaining, 0.04)); return }
                                 try connection.waitForH264Request()
                                 nextFrame = ProcessInfo.processInfo.systemUptime + 1.0 / Double(ZeehoOutput.fps)
-                                guard active else { return .stop }
+                                guard active else { shouldStop = true; return }
                                 let result = queue.sync { () -> H264EncodedFrame? in
                                     guard active, let image = latest else { return nil }
                                     return encode(image, at: ProcessInfo.processInfo.systemUptime, forceKeyframe: first)
@@ -148,24 +213,25 @@ enum Zeeho62Legacy {
                                     try connection.sendH264(recovered.data)
                                     first = false
                                     report("正在投屏 · \(connection.outputDimensions.width)×\(connection.outputDimensions.height) · H.264")
-                                    return .again
+                                    return
                                 }
                                 try connection.sendH264(result.data)
                                 first = false
                                 report("正在投屏 · \(connection.outputDimensions.width)×\(connection.outputDimensions.height) · H.264")
-                                return .again
                             }
-                            if outcome == .stop { break }
+                            if shouldStop { break }
                         }
                     } catch {
                         if active {
                             onLog("极核输出失败：\(error.localizedDescription)")
                             report("极核连接失败：\(error.localizedDescription)")
-                            onFailure?(error.localizedDescription)
                         }
                     }
                     connection.close()
-                    queue.async { [self] in close() }
+                    queue.async { [self] in
+                        close()
+                        if active { onConnectionChanged(false) }
+                    }
                 }
             }
 
@@ -196,6 +262,7 @@ enum Zeeho62Legacy {
             }
 
             private func decode(_ data: Data, keyframe: Bool) {
+                autoreleasepool {
                 do {
                     var picture: [Data] = []
                     for unit in try AnnexB.units(in: data) {
@@ -239,9 +306,11 @@ enum Zeeho62Legacy {
                     logCodecFailure("解码", error)
                     requestKeyframe()
                 }
+                }
             }
 
             private func encode(_ image: CVPixelBuffer, at now: Double, forceKeyframe: Bool) -> H264EncodedFrame? {
+                autoreleasepool {
                 do {
                     if encoder == nil {
                         guard now - lastCodecFailure >= 0.5 else { return nil }
@@ -273,54 +342,12 @@ enum Zeeho62Legacy {
                     logCodecFailure("编码", error)
                     return nil
                 }
+                }
             }
 
             private func fittedImage(_ image: CVPixelBuffer) throws -> CVPixelBuffer {
                 let width = connection.outputDimensions.width, height = connection.outputDimensions.height
-                if bmsOverlay == nil, CVPixelBufferGetWidth(image) == width, CVPixelBufferGetHeight(image) == height { return image }
-                // ZEEHO_KEY: 原来每帧 CVPixelBufferCreate 一块新的 IOSurface（1024×484×4 ≈ 2 MB）。
-                // 编码器在锁屏/后台会偶发不回调（-12903），这些 buffer 就再也回不来，
-                // 几分钟内虚拟内存涨到 3.3 GB 被 jetsam 杀掉。改成从固定 pool 取，
-                // 编码完成后自动回收复用，不再无限增长。
-                let buffer = try reusableBuffer(width: width, height: height)
-                let source = CIImage(cvPixelBuffer: image)
-                let scale = min(CGFloat(width) / source.extent.width, CGFloat(height) / source.extent.height)
-                let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-                let positioned = scaled.transformed(by: CGAffineTransform(
-                    translationX: (CGFloat(width) - scaled.extent.width) / 2,
-                    y: (CGFloat(height) - scaled.extent.height) / 2))
-                let bounds = CGRect(x: 0, y: 0, width: width, height: height)
-                compositor.render(BMSVideoCompositor.composite(bmsOverlay, configuration: bmsConfiguration,
-                              over: positioned.composited(over: CIImage(color: .black)).cropped(to: bounds), in: bounds),
-                                  to: buffer, bounds: bounds, colorSpace: CGColorSpaceCreateDeviceRGB())
-                return buffer
-            }
-
-            private func reusableBuffer(width: Int, height: Int) throws -> CVPixelBuffer {
-                if framePool == nil || framePoolSize != CGSize(width: width, height: height) {
-                    var created: CVPixelBufferPool?
-                    let attributes: [CFString: Any] = [
-                        kCVPixelBufferPixelFormatTypeKey: kCVPixelFormatType_32BGRA,
-                        kCVPixelBufferWidthKey: width,
-                        kCVPixelBufferHeightKey: height,
-                        kCVPixelBufferIOSurfacePropertiesKey: [:] as CFDictionary
-                    ]
-                    let auxiliary: [CFString: Any] = [kCVPixelBufferPoolMinimumBufferCountKey: 8]
-                    CVPixelBufferPoolCreate(kCFAllocatorDefault, auxiliary as CFDictionary, attributes as CFDictionary, &created)
-                    framePool = created
-                    framePoolSize = CGSize(width: width, height: height)
-                }
-                if let framePool {
-                    var buffer: CVPixelBuffer?
-                    let status = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, framePool, &buffer)
-                    if status == kCVReturnSuccess, let buffer { return buffer }
-                }
-                // 池子不可用时退回单次分配，保证画面不中断。
-                var buffer: CVPixelBuffer?
-                let status = CVPixelBufferCreate(kCFAllocatorDefault, width, height, kCVPixelFormatType_32BGRA,
-                                                 [kCVPixelBufferIOSurfacePropertiesKey: [:]] as CFDictionary, &buffer)
-                guard status == kCVReturnSuccess, let buffer else { throw ConfigurationError("无法分配极核缩放画面（\(status)）") }
-                return buffer
+                return try canvas.fittedImage(image, width: width, height: height)
             }
 
             private func logCodecFailure(_ stage: String, _ error: Error) {
@@ -353,6 +380,7 @@ enum Zeeho62Legacy {
                 encoder?.invalidate()
                 encoder = nil
                 latest = nil
+                canvas.reset()
             }
         }
     }
@@ -430,46 +458,6 @@ enum Zeeho62Legacy {
              log: @escaping (String) -> Void) {
             self.localIP = localIP; self.targetIP = targetIP; self.profile = profile; self.phone = phone
             self.ports = ports; self.identityProvider = identityProvider; self.log = log
-        }
-
-        /// 输入诊断：按字节打印仪表发来的帧，用来确认车把按键的真实格式。
-        /// 覆盖会话控制、媒体控制两条通道；只记录原始载荷，不改变既有行为。
-        private func logInput(_ name: String, _ payload: Data) {
-            let head = payload.prefix(64).map { String(format: "%02x", $0) }.joined(separator: " ")
-            log("[按键诊断] \(name) \(payload.count) 字节: \(head)\(payload.count > 64 ? " …" : "")")
-        }
-
-        /// 处理极核仪表（AE6）车把按键通知：会话控制通道 0x103xx 段的 JSON 帧。
-        ///
-        /// 背景：车把按键经仪表转成 `command 0x10350`、payload 形如 `{"code":4357,"type":1}`。
-        /// 同段 0x103b0/0x103a0/0x103e0 等通知按 MotoPlay 约定需要回一个
-        /// `command+1` 的空确认（identifier 原样回显）；不回会让仪表等待约 10 秒后主动关闭会话，
-        /// 表现为「一按按键就退出 CarPlay」。
-        ///
-        /// 作用域：仅 `isZeeho`（AE6 / 极核 6.2 寸）路径生效；台铃等非极核协议不受影响。
-        /// 返回值：true 表示本帧已处理（已回 ACK），调用方应 continue；false 表示非按键帧、按原流程走。
-        ///
-        /// 这是一个独立方法，便于上游单独 cherry-pick，不影响其它车型流程。
-        @discardableResult
-        private func handleZeehoKeyNotification(_ request: TailingProtocol.Control, socket: TailingSocket) -> Bool {
-            guard isZeeho else { return false }
-            // 0x103xx 通知段：只处理带 JSON 载荷、且包含 code/type 的按键帧。
-            guard (0x10300...0x103ff).contains(request.command) else { return false }
-            guard let object = try? TailingProtocol.object(request.payload),
-                  object["code"] != nil || object["type"] != nil else { return false }
-
-            // ZEEHO_KEY: 只把 type==1（按下）当作一次按键；type==0 是松开，忽略。
-            // 实车发现同一次按下可能上报多个 code，松开帧若也触发会造成反复重启。
-            let typeValue = (object["type"] as? NSNumber)?.intValue
-            let code = object["code"] ?? "?"
-            let type = object["type"] ?? "?"
-            logInput(String(format: "车把按键 code=\(code) type=\(type) cmd=0x%08x", request.command), request.payload)
-            guard typeValue == 1 else { return true }
-
-            // 故意不回 ACK —— 让仪表退出投屏、切回原车机界面供用户操作；
-            // 同时安排 restoreDelay 秒后自动恢复 CarPlay（手机端手动停止会取消）。
-            ZeehoKeyAutoRestore.keyPressed()
-            return true
         }
 
         func start() throws {
@@ -665,8 +653,6 @@ enum Zeeho62Legacy {
                     break
                 case 0x10690 where isZeeho, 0x10780 where isZeeho:
                     // 极核上报 FTP 速率和运行日志，投屏会话只确认收到。
-                    // 车把按键帧有可能夹在这些上报里，顺手留原始字节供诊断。
-                    logInput(String(format: "极核上报 0x%08x", request.command), request.payload)
                     break
                 case 0x103e0 where isZeeho:
                     // 0x103e1 是收件确认。序列号校验结果使用独立命令。
@@ -718,11 +704,7 @@ enum Zeeho62Legacy {
                 case 0x20021, 0x20031, 0x204c1, 0x20491, 0x20051, 0x20591, 0x205a1, 0x70000001:
                     continue // 回应不再回应，避免往返循环。
                 default:
-                    // 极核车把按键通知（独立方法，仅 AE6 生效；已回 ACK 保住会话）。
-                    if handleZeehoKeyNotification(request, socket: socket) { continue }
-                    // 其它未知命令：只记原始帧，不中断会话（与新版 TailingConnection 一致）。
-                    logInput(String(format: "会话控制 0x%08x", request.command), request.payload)
-                    continue
+                    throw TailingError.protocolFailure(String(format: "未支持的协商命令 0x%08x", request.command))
                 }
                 try replyControl(socket, request, payload: payload)
                 if request.command == 0x20000 && !reverseStarted {
@@ -835,14 +817,10 @@ enum Zeeho62Legacy {
                     response = 0x31; payload.appendLE(UInt32(5002)); payload.appendLE(UInt32(1))
                 case 0x60:
                     response = 0x61; payload = try TailingProtocol.json(["supportFunction": 0])
-                case 0x20:
-                    // 仪表屏触摸 / 车把按键事件：先抓原始载荷，确认键码后再决定转发方式。
-                    logInput("反控输入 0x20", request.payload)
-                    continue
+                case 0x20: continue // 不执行反控触摸。
                 default:
                     response = 0x7f02
                     log(String(format: "媒体控制通道暂不支持 0x%04x", request.command))
-                    logInput(String(format: "媒体控制 0x%04x", request.command), request.payload)
                 }
                 try socket.write(TailingProtocol.auxiliary(response, token: request.token, payload: payload))
             }
