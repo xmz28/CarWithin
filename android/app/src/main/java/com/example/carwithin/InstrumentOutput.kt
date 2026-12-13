@@ -34,6 +34,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     HONDA_NWF150("五羊本田 NWF150 智能扶手版（实验）", StreamProfile.easyConn(600,726,30,4000000,StreamProfile.Transport.NS150GX_TCP)),
     HONDA_NS125LA("本田 NS125LA 5 寸 TFT（实验）", StreamProfile.easyConn(800,480,24,4194304,StreamProfile.Transport.NS125LA_TCP)),
     ZONGSHEN_RT150E("赛科龙 RT150E 5 寸（实验）", StreamProfile.easyConn(480,720,24,4194304,StreamProfile.Transport.RT150E_TCP)),
+    ZONGSHEN_RT250("赛科龙 RT250 6.75 寸（实验）", StreamProfile.easyConn(1024,528,24,4194304,StreamProfile.Scale.STRETCH,StreamProfile.Transport.RT150E_TCP)),
     CFMOTO_5("春风 5 寸（实验）", StreamProfile.easyConn(800, 386, 25, 2500000)),
     CFMOTO_62("春风 6.2 寸（实验）", StreamProfile.easyConn(1024, 516, 30, 4500000)),
     CFMOTO_700MT("春风 700MT-ADV（实验）", StreamProfile.easyConn(1280, 720, 30, 3500000)),
@@ -67,7 +68,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
 
     val isInstrument get() = profile != null
     val isShouqu get() = this == SHOUQU_43 || this == SHOUQU_FIVE || this == SHOUQU_FIVE_JPEG || this == SHOUQU_62
-    val usesNamedAp get() = isShouqu || this == ZXMOTO_820R || name.startsWith("CFMOTO_") || name.startsWith("HONDA_") || this == ZONGSHEN_RT150E
+    val usesNamedAp get() = isShouqu || this == ZXMOTO_820R || name.startsWith("CFMOTO_") || name.startsWith("HONDA_") || name.startsWith("ZONGSHEN_")
     val usesThinkerRide get() = profile?.transport() == StreamProfile.Transport.THINKERRIDE_TCP
     val usesEasyConnBle get() = profile?.easyConnBle() == true
     val supportsAp get() = apGateway != null || usesNamedAp || usesThinkerRide
@@ -97,6 +98,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         HONDA_NS125LA -> name?.startsWith("DIRECT-LA-", ignoreCase = true) == true
         HONDA_NWG150 -> name?.matches(Regex("(?i)(?:DIRECT-go-)?NWG150-[A-Za-z0-9]{6}")) == true
         ZONGSHEN_RT150E -> name?.startsWith("ZS_", ignoreCase = true) == true
+        ZONGSHEN_RT250 -> name?.matches(Regex("(?i)(?:DIRECT-)?(?:ZS|CYCLONE|RT250)[-_].+")) == true
         CFMOTO_5, CFMOTO_62, CFMOTO_700MT, CFMOTO_800MT, CFMOTO_800MTX, CFMOTO_675SRR, CFMOTO_500SR ->
             name?.matches(Regex("(?i)(?:DIRECT-)?CFMOTO[-_][A-Za-z0-9-]+")) == true
         BENELLI_TRK, BENELLI_552X_2024, VOGE_DS800X, VOGE_SR150C, ZONTES_150D, ZONTES_368E, ZONTES_368G, ZONTES_703RR, QJ_SRT550, KOVE_450RR_HP, KOVE_450RR_MAN_ISLAND_1, KOVE_450R_2024 -> false
@@ -234,6 +236,7 @@ internal class InstrumentOutput(
     onLog: (String) -> Unit,
     onFinished: (String?) -> Unit,
     onTransportLost: (String) -> Unit,
+    onNegotiatedSize: (Int, Int) -> Unit = { _, _ -> },
 ) {
     private val session = MirrorSession(context, route, null, false, profile, preview?.source(profile, displayArea), object : MirrorSession.Listener {
         override fun log(message: String) {
@@ -246,6 +249,7 @@ internal class InstrumentOutput(
         override fun finished() = onFinished(null)
         override fun finished(reason: String?) = onFinished(reason)
         override fun transportLost(reason: String) = onTransportLost(reason)
+        override fun negotiatedSize(width: Int, height: Int) = onNegotiatedSize(width, height)
     }, thinkerRideBle)
 
     fun run() = session.run()

@@ -38,7 +38,10 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 @Composable
-internal fun InstrumentQrDialog(onDismiss: () -> Unit) {
+internal fun InstrumentQrDialog(
+    onConnectLocalWifi: ((String, String) -> Unit)? = null,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var input by remember { mutableStateOf("") }
@@ -109,6 +112,12 @@ internal fun InstrumentQrDialog(onDismiss: () -> Unit) {
                             }
                             context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
                         }) { Text("复制 Wi-Fi 密码") }
+                    }
+                    if (onConnectLocalWifi != null && android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.Q) {
+                        TextButton({
+                            onConnectLocalWifi(qr.ssid, qr.password)
+                            onDismiss()
+                        }) { Text("直连此热点（保留手机 4G/5G 流量）") }
                     }
                     TextButton({
                         runCatching { context.startActivity(Intent(Settings.ACTION_WIFI_SETTINGS)) }

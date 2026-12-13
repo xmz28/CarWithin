@@ -110,7 +110,10 @@ final class TailingConnection implements AutoCloseable {
         try {
             while(!closed) {
                 Socket s=track(server.accept());
-                if(!route.remote().equals(s.getInetAddress())){s.close();continue;}
+                if(!route.remote().equals(s.getInetAddress())){
+                    listener.log(brand()+" "+port+" 忽略非仪表来源："+s.getInetAddress().getHostAddress()+"（期望 "+route.remote().getHostAddress()+"）");
+                    s.close();continue;
+                }
                 s.setTcpNoDelay(true);s.setSoTimeout(10000);
                 if(port==videoPort()){if(video!=null){s.close();continue;}video=s;videoArrived.countDown();listener.log(brand()+" "+port+" 视频通道已接入");}
                 else {listener.log(brand()+" "+port+" 通道已接入");threads.execute(()->handle(s,port));}

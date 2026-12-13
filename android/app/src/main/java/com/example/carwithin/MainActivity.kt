@@ -138,7 +138,7 @@ private val instrumentBrands = listOf(
     "春风" to listOf(InstrumentModel.CFMOTO_5, InstrumentModel.CFMOTO_62, InstrumentModel.CFMOTO_700MT,
         InstrumentModel.CFMOTO_800MT, InstrumentModel.CFMOTO_800MTX, InstrumentModel.CFMOTO_675SRR, InstrumentModel.CFMOTO_500SR),
     "本田" to listOf(InstrumentModel.HONDA_NS150LA, InstrumentModel.HONDA_NS125LA, InstrumentModel.HONDA_NS150GX, InstrumentModel.HONDA_NWG150, InstrumentModel.HONDA_NWF150, InstrumentModel.WUYANG_NWT150_PRO_2025),
-    "赛科龙" to listOf(InstrumentModel.ZONGSHEN_RT150E),
+    "赛科龙" to listOf(InstrumentModel.ZONGSHEN_RT150E, InstrumentModel.ZONGSHEN_RT250),
     "贝纳利" to listOf(InstrumentModel.BENELLI_TRK, InstrumentModel.BENELLI_552X_2024),
     "无极" to listOf(InstrumentModel.VOGE_DS800X, InstrumentModel.VOGE_SR150C),
     "升仕" to listOf(InstrumentModel.ZONTES_150D, InstrumentModel.ZONTES_368E, InstrumentModel.ZONTES_368G, InstrumentModel.ZONTES_703RR),
@@ -683,12 +683,18 @@ class MainActivity : ComponentActivity() {
                                                     navigationPreferences.edit().putBoolean("full_amap", enabled).apply()
                                                 })
                                             })
-                                            if (fullAmapEnabled && state.model != InstrumentModel.BROWSER) {
+                                            if ((fullAmapEnabled || state.model == InstrumentModel.ZONGSHEN_RT250) && state.model != InstrumentModel.BROWSER) {
                                                 Rule()
                                                 var resolutionExpanded by remember { mutableStateOf(false) }
                                                 Box {
-                                                    val currentCanvas = service?.resolvedCanvasFor(state.resolutionMode, state.model)
-                                                        ?: (state.resolvedCanvasWidth to state.resolvedCanvasHeight)
+                                                    val currentCanvas = if (!fullAmapEnabled &&
+                                                        state.model == InstrumentModel.ZONGSHEN_RT250 &&
+                                                        state.resolutionMode == CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL) {
+                                                        1280 to 720
+                                                    } else {
+                                                        service?.resolvedCanvasFor(state.resolutionMode, state.model)
+                                                            ?: (state.resolvedCanvasWidth to state.resolvedCanvasHeight)
+                                                    }
                                                     val resValue = when (state.resolutionMode) {
                                                         CarLifeResolutionMode.PHONE_PROPORTIONAL,
                                                         CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL ->
@@ -790,7 +796,7 @@ class MainActivity : ComponentActivity() {
                                 Page.DIAGNOSTICS -> {
                                     Group("CarLife") {
                                         Setting(Icons.AutoMirrored.Outlined.ArrowForward, Blue, "仅连接 CarLife", enabled = !state.carLifeRunning && service != null) {
-                                            service?.startCarLife()
+                                            service?.startCarLife(host = selectedHost)
                                         }
                                     }
                                     Group("连接日志") {
@@ -1173,7 +1179,58 @@ class MainActivity : ComponentActivity() {
         }
         var editingArea by remember(state.model) { mutableStateOf(false) }
         var readingInstrumentQr by remember(state.model) { mutableStateOf(false) }
-        if (readingInstrumentQr) InstrumentQrDialog { readingInstrumentQr = false }
+        var localWifiDialog by remember(state.model) { mutableStateOf(false) }
+        if (readingInstrumentQr) {
+            InstrumentQrDialog(
+                onConnectLocalWifi = if (state.model.supportsAp && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    { ssid, password -> service.connectInstrumentLocalWifi(ssid, password) }
+                } else null,
+                onDismiss = { readingInstrumentQr = false },
+            )
+        }
+        if (localWifiDialog) {
+            var ssidInput by remember(state.model) { mutableStateOf(service.savedLocalWifiSsid(state.model)) }
+            var pwdInput by remember(state.model) { mutableStateOf(service.savedLocalWifiPassword(state.model)) }
+            val defaultPrefix = service.defaultLocalWifiPrefix(state.model)
+            AlertDialog(
+                onDismissRequest = { localWifiDialog = false },
+                title = { Text("直连仪表热点（保留手机流量）") },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text(
+                            "通过 Android 本地专属 Wi-Fi 直连仪表，仅 CarWithin 投屏走热点，高德地图和 3D 车道级导航继续走手机 4G/5G 流量。\n" +
+                                "请先在系统 Wi-Fi 中断开或忽略仪表热点，再点下方连接。",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        androidx.compose.material3.OutlinedTextField(
+                            value = ssidInput,
+                            onValueChange = { ssidInput = it },
+                            label = { Text(if (defaultPrefix != null) "热点名称（可留空，默认搜 ${defaultPrefix}*）" else "热点名称（SSID）") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        androidx.compose.material3.OutlinedTextField(
+                            value = pwdInput,
+                            onValueChange = { pwdInput = it },
+                            label = { Text("Wi-Fi 密码（无密码留空，如 12345678）") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                    }
+                },
+                confirmButton = {
+                    TextButton(
+                        onClick = {
+                            localWifiDialog = false
+                            service.connectInstrumentLocalWifi(ssidInput, pwdInput)
+                        },
+                        enabled = ssidInput.isNotBlank() || defaultPrefix != null,
+                    ) { Text("连接") }
+                },
+                dismissButton = { TextButton(onClick = { localWifiDialog = false }) { Text("取消") } },
+            )
+        }
         Group("输出设置") {
             ModelSelector(service, state)
             Rule()
@@ -1196,6 +1253,12 @@ class MainActivity : ComponentActivity() {
                         color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 if (state.model.supportsAp) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        Rule()
+                        Setting(Icons.Outlined.Share, Blue, "直连仪表热点（保留 4G/5G 流量）", "推荐·地图不断网") {
+                            localWifiDialog = true
+                        }
+                    }
                     Rule()
                     Setting(Icons.Outlined.Share, Indigo, "使用当前 Wi-Fi 热点（AP）") {
                         if (state.model.usesNamedAp &&

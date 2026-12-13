@@ -9,8 +9,14 @@ import android.content.Intent
 import android.graphics.Bitmap
 import android.net.wifi.p2p.WifiP2pDevice
 import android.net.ConnectivityManager
+import android.net.LinkProperties
+import android.net.Network
 import android.net.NetworkCapabilities
+import android.net.NetworkRequest
+import android.net.wifi.WifiNetworkSpecifier
 import java.net.Inet4Address
+import java.net.InetAddress
+import android.os.PatternMatcher
 import android.os.Binder
 import android.os.Build
 import android.os.Handler
@@ -77,6 +83,22 @@ internal fun resolveCarLifeCanvas(
     CarLifeResolutionMode.HD_900 -> 1600 to 900
     CarLifeResolutionMode.HD_720 -> 1280 to 720
     CarLifeResolutionMode.SD_480 -> InstrumentOutput.WIDTH to InstrumentOutput.HEIGHT
+}
+
+internal fun deriveSubnetGateway(local: Inet4Address): Inet4Address? {
+    val bytes = local.address
+    if (bytes.size != 4 || (bytes[3].toInt() and 0xFF) == 1) return null
+    return InetAddress.getByAddress(byteArrayOf(bytes[0], bytes[1], bytes[2], 1)) as? Inet4Address
+}
+
+internal fun isDashboardBluetoothName(name: CharSequence?): Boolean {
+    val text = name?.toString()?.trim().orEmpty()
+    if (text.isEmpty()) return false
+    return text.startsWith("ZS_", ignoreCase = true) ||
+        text.startsWith("ZS-", ignoreCase = true) ||
+        text.startsWith("CYCLONE", ignoreCase = true) ||
+        text.startsWith("RT250", ignoreCase = true) ||
+        text.startsWith("RT150", ignoreCase = true)
 }
 
 internal fun browserCanvasSize(width: Int, height: Int): Pair<Int, Int>? {
@@ -264,6 +286,7 @@ class ProjectionService : Service() {
     private var easyConnBleLink: EasyConnBleLink? = null
     private var route: P2pController.Route? = null
     private var apRoute = false
+    private var localWifiCallback: ConnectivityManager.NetworkCallback? = null
     private var source: CarLifeSession? = null
     private var output: InstrumentOutput? = null
     private var browser: LanPreviewServer? = null
@@ -288,8 +311,7 @@ class ProjectionService : Service() {
         val savedResKey = settings.getString("carlife_resolution_mode", null)
         val savedResMode = CarLifeResolutionMode.entries.find { it.name == savedResKey } ?: DEFAULT_CARLIFE_RESOLUTION_MODE
         val initialModel = savedModel ?: state.value.model
-        val (phoneW, phoneH) = phoneScreenSize()
-        val (canvasW, canvasH) = resolveCarLifeCanvas(savedResMode, initialModel, phoneW, phoneH)
+        val (canvasW, canvasH) = resolvedCanvasFor(savedResMode, initialModel)
         mutableState.update {
             it.copy(fps = settings.getInt("fps", DEFAULT_CARLIFE_FPS).takeIf { fps -> fps in carLifeFrameRates } ?: DEFAULT_CARLIFE_FPS,
                 resolutionMode = savedResMode,
@@ -329,7 +351,10 @@ class ProjectionService : Service() {
                         bindVehicleTarget(next.target())
                     }
                     pendingVehicleTarget = null
-                    if (autoOutput) startOutput(false)
+                    if (autoOutput || (source != null && output == null && !needsVehicleNavigation)) {
+                        autoOutput = true
+                        startOutput(false)
+                    }
                 }
             }
             override fun connectionStatus(message: String, connecting: Boolean) {
@@ -465,6 +490,7 @@ class ProjectionService : Service() {
     }
 
     internal fun disconnect() {
+        releaseLocalWifi()
         val bleLink = easyConnBleLink
         if (bleLink != null) {
             easyConnBleLink = null
@@ -482,7 +508,143 @@ class ProjectionService : Service() {
         stopOutput()
         apRoute = false
         route = null
-        mutableState.update { it.copy(connected = false, connection = "仪表未连接") }
+        mutableState.update { it.copy(connected = false, connecting = false, connection = "仪表未连接") }
+    }
+
+    private fun releaseLocalWifi() {
+        val cb = localWifiCallback ?: return
+        localWifiCallback = null
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        runCatching { connectivity.bindProcessToNetwork(null) }
+        runCatching { connectivity.unregisterNetworkCallback(cb) }
+    }
+
+    internal fun savedLocalWifiSsid(model: InstrumentModel = state.value.model): String =
+        settings.getString("local_wifi_ssid_${model.name}", "").orEmpty()
+
+    internal fun savedLocalWifiPassword(model: InstrumentModel = state.value.model): String =
+        settings.getString("local_wifi_pwd_${model.name}", "").orEmpty()
+
+    internal fun defaultLocalWifiPrefix(model: InstrumentModel = state.value.model): String? = when (model) {
+        InstrumentModel.ZONGSHEN_RT250, InstrumentModel.ZONGSHEN_RT150E -> "ZS_"
+        else -> null
+    }
+
+    private fun resolveApGateway(model: InstrumentModel, properties: LinkProperties, local: Inet4Address): Inet4Address? {
+        val fixed = model.apGateway
+        if (fixed != null) return runCatching { InetAddress.getByName(fixed) as? Inet4Address }.getOrNull()
+        properties.routes.firstNotNullOfOrNull { candidate ->
+            (candidate.gateway as? Inet4Address)?.takeIf { candidate.isDefaultRoute }
+        }?.let { return it }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            (properties.dhcpServerAddress as? Inet4Address)?.let { return it }
+        }
+        return deriveSubnetGateway(local)
+    }
+
+    internal fun connectInstrumentLocalWifi(ssidInput: String, passwordInput: String) {
+        val model = state.value.model
+        if (!model.supportsAp || route != null || state.value.connecting) return
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+            mutableState.update { it.copy(connection = "直连热点（保留流量）需要 Android 10 及以上系统") }
+            return
+        }
+        val ssid = ssidInput.trim()
+        val password = passwordInput
+        val prefix = defaultLocalWifiPrefix(model)
+        if (ssid.isEmpty() && prefix == null) {
+            mutableState.update { it.copy(connection = "请填写仪表 Wi-Fi 名称（SSID）") }
+            return
+        }
+        settings.edit()
+            .putString("local_wifi_ssid_${model.name}", ssid)
+            .putString("local_wifi_pwd_${model.name}", password)
+            .apply()
+        releaseLocalWifi()
+        val specBuilder = WifiNetworkSpecifier.Builder()
+        if (ssid.isNotEmpty()) {
+            specBuilder.setSsid(ssid)
+        } else {
+            specBuilder.setSsidPattern(PatternMatcher(requireNotNull(prefix), PatternMatcher.PATTERN_PREFIX))
+        }
+        if (password.isNotEmpty()) {
+            specBuilder.setWpa2Passphrase(password)
+        }
+        val request = NetworkRequest.Builder()
+            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+            .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+            .setNetworkSpecifier(specBuilder.build())
+            .build()
+        val connectivity = getSystemService(ConnectivityManager::class.java)
+        mutableState.update { it.copy(connecting = true, connection = "请在系统弹窗中选择仪表热点（不占用手机 4G/5G 流量）…") }
+        record("正在发起本地专属 Wi-Fi 直连（保留 4G/5G 流量）：${ssid.ifEmpty { "$prefix*" }}")
+        val callback = object : ConnectivityManager.NetworkCallback() {
+            private var boundRoute = false
+
+            private fun tryBind(network: Network, properties: LinkProperties?) {
+                if (boundRoute || localWifiCallback !== this || properties == null) return
+                val local = properties.linkAddresses.firstNotNullOfOrNull { it.address as? Inet4Address } ?: return
+                val gateway = if (model.usesThinkerRide) null else resolveApGateway(model, properties, local) ?: return
+                boundRoute = true
+                val target = P2pController.Route(null, properties.interfaceName.orEmpty(), local, gateway, network)
+                main.post {
+                    if (localWifiCallback !== this) return@post
+                    val boundProcess = runCatching { connectivity.bindProcessToNetwork(network) }.getOrDefault(false)
+                    apRoute = true
+                    route = target
+                    mutableState.update {
+                        it.copy(connected = true, connecting = false, connection = "已直连仪表热点 · 手机流量保留")
+                    }
+                    record("本地专属 Wi-Fi 就绪：${local.hostAddress} → ${gateway?.hostAddress ?: "动态"}，进程绑定=$boundProcess（其他 App 仍走 4G/5G）")
+                    if (autoOutput || (source != null && output == null)) {
+                        autoOutput = true
+                        startOutput(false)
+                    }
+                }
+            }
+
+            override fun onAvailable(network: Network) {
+                tryBind(network, connectivity.getLinkProperties(network))
+            }
+
+            override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+                tryBind(network, linkProperties)
+            }
+
+            override fun onUnavailable() {
+                main.post {
+                    if (localWifiCallback !== this) return@post
+                    releaseLocalWifi()
+                    mutableState.update {
+                        it.copy(connected = false, connecting = false,
+                            connection = "未连上仪表热点（请核对密码，或先在系统 Wi-Fi 中断开/忽略仪表热点后重试）")
+                    }
+                    record("本地专属 Wi-Fi 直连未完成（用户取消、密码错误或未搜到热点）")
+                }
+            }
+
+            override fun onLost(network: Network) {
+                main.post {
+                    if (localWifiCallback !== this) return@post
+                    releaseLocalWifi()
+                    stopOutput("仪表本地 Wi-Fi 已断开")
+                    apRoute = false
+                    route = null
+                    mutableState.update {
+                        it.copy(connected = false, connecting = false, connection = "仪表本地 Wi-Fi 已断开")
+                    }
+                    record("仪表本地 Wi-Fi 连接已断开")
+                }
+            }
+        }
+        localWifiCallback = callback
+        try {
+            connectivity.requestNetwork(request, callback)
+        } catch (failure: Exception) {
+            releaseLocalWifi()
+            mutableState.update { it.copy(connecting = false, connection = "无法请求本地 Wi-Fi：${failure.message}") }
+            record("请求本地专属 Wi-Fi 失败：${failure.message}")
+        }
     }
 
     internal fun connectInstrumentAp() {
@@ -523,7 +685,10 @@ class ProjectionService : Service() {
         apRoute = true
         route = target
         mutableState.update { it.copy(connected = true, connection = "已连接仪表热点 · AP") }
-        if (autoOutput) startOutput(false)
+        if (autoOutput || (source != null && output == null)) {
+            autoOutput = true
+            startOutput(false)
+        }
     }
 
     private fun vehicleTargetKey(): String? = vehicleBle.state.value.saved?.let {
@@ -561,10 +726,30 @@ class ProjectionService : Service() {
         settings.edit().putInt("fps", fps).apply()
     }
 
+    private fun savedNegotiatedSize(model: InstrumentModel): Pair<Int, Int>? {
+        val w = settings.getInt("negotiated_width_${model.name}", 0)
+        val h = settings.getInt("negotiated_height_${model.name}", 0)
+        return if (w in 240..1920 && h in 240..1920) w to h else null
+    }
+
+    private fun rememberNegotiatedSize(model: InstrumentModel, width: Int, height: Int) {
+        if (width !in 240..1920 || height !in 240..1920) return
+        val previous = savedNegotiatedSize(model)
+        if (previous == (width to height)) return
+        settings.edit()
+            .putInt("negotiated_width_${model.name}", width)
+            .putInt("negotiated_height_${model.name}", height)
+            .apply()
+        val (canvasW, canvasH) = resolvedCanvasFor(state.value.resolutionMode, model)
+        if (state.value.model == model) {
+            mutableState.update { it.copy(resolvedCanvasWidth = canvasW, resolvedCanvasHeight = canvasH) }
+        }
+        record("已记录 ${model.title} 仪表实测分辨率 ${width}×${height}（下次启动 CarLife 将按 ${canvasW}×${canvasH} 等比铺满）")
+    }
+
     internal fun selectResolutionMode(mode: CarLifeResolutionMode) {
         if (source != null || output != null) return
-        val (phoneW, phoneH) = phoneScreenSize()
-        val (canvasW, canvasH) = resolveCarLifeCanvas(mode, state.value.model, phoneW, phoneH)
+        val (canvasW, canvasH) = resolvedCanvasFor(mode, state.value.model)
         mutableState.update {
             it.copy(resolutionMode = mode, resolvedCanvasWidth = canvasW, resolvedCanvasHeight = canvasH)
         }
@@ -572,6 +757,11 @@ class ProjectionService : Service() {
     }
 
     internal fun resolvedCanvasFor(mode: CarLifeResolutionMode, model: InstrumentModel = state.value.model): Pair<Int, Int> {
+        if (mode == CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL && model == InstrumentModel.ZONGSHEN_RT250) {
+            savedNegotiatedSize(model)?.let { (w, h) ->
+                return proportionalCanvasSize(w, h, forceLandscape = false)
+            }
+        }
         val (phoneW, phoneH) = phoneScreenSize()
         return resolveCarLifeCanvas(mode, model, phoneW, phoneH)
     }
@@ -634,10 +824,12 @@ class ProjectionService : Service() {
         } else null
         val fullAmap = Build.VERSION.SDK_INT >= 29 &&
             getSharedPreferences("android_navigation", MODE_PRIVATE).getBoolean("full_amap", false)
-        val (preferredWidth, preferredHeight) = if (fullAmap) {
-            resolvedCanvasFor(state.value.resolutionMode)
-        } else {
-            InstrumentOutput.WIDTH to InstrumentOutput.HEIGHT
+        val (preferredWidth, preferredHeight) = when {
+            fullAmap -> resolvedCanvasFor(state.value.resolutionMode)
+            state.value.model == InstrumentModel.ZONGSHEN_RT250 ->
+                if (state.value.resolutionMode == CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL) 1280 to 720
+                else resolvedCanvasFor(state.value.resolutionMode)
+            else -> InstrumentOutput.WIDTH to InstrumentOutput.HEIGHT
         }
         val session = CarLifeSession(state.value.fps, browserSize?.first ?: preferredWidth,
             browserSize?.second ?: preferredHeight,
@@ -821,6 +1013,11 @@ class ProjectionService : Service() {
                             }
                         }, delayMs)
                     }
+                }
+            },
+            onNegotiatedSize = { w, h ->
+                main.post {
+                    if (output === session) rememberNegotiatedSize(model, w, h)
                 }
             },
         )
@@ -1039,6 +1236,7 @@ class ProjectionService : Service() {
         source = null
         session?.close()
         vehicleBle.close()
+        releaseLocalWifi()
         p2p.close()
         receiver.shutdownNow()
         sender.shutdown()
@@ -1049,28 +1247,57 @@ class ProjectionService : Service() {
     private fun carWithPhysicalOutput(): android.media.AudioDeviceInfo? {
         val audio = getSystemService(android.media.AudioManager::class.java)
         val outputs = audio.getDevices(android.media.AudioManager.GET_DEVICES_OUTPUTS)
-        val externalTypes = setOf(
-            android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
+        val wiredTypes = setOf(
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
+            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
+            android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
+            android.media.AudioDeviceInfo.TYPE_USB_DEVICE,
+        )
+        outputs.firstOrNull { it.type in wiredTypes }?.let { return it }
+
+        val a2dpDevices = outputs.filter { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_A2DP }
+        a2dpDevices.firstOrNull { !isDashboardBluetoothName(it.productName) }?.let { return it }
+        a2dpDevices.firstOrNull()?.let { return it }
+
+        val bleTypes = setOf(
             android.media.AudioDeviceInfo.TYPE_BLE_HEADSET,
             android.media.AudioDeviceInfo.TYPE_BLE_SPEAKER,
-            android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-            android.media.AudioDeviceInfo.TYPE_WIRED_HEADSET,
-            android.media.AudioDeviceInfo.TYPE_USB_HEADSET,
         )
-        return outputs.firstOrNull { it.type in externalTypes }
-            ?: outputs.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
+        val bleDevices = outputs.filter { it.type in bleTypes }
+        bleDevices.firstOrNull { !isDashboardBluetoothName(it.productName) }?.let { return it }
+        bleDevices.firstOrNull()?.let { return it }
+
+        val scoDevices = outputs.filter { it.type == android.media.AudioDeviceInfo.TYPE_BLUETOOTH_SCO }
+        scoDevices.firstOrNull { !isDashboardBluetoothName(it.productName) }?.let { return it }
+        scoDevices.firstOrNull()?.let { return it }
+
+        return outputs.firstOrNull { it.type == android.media.AudioDeviceInfo.TYPE_BUILTIN_SPEAKER }
     }
 
     private inner class CarLifeSession(fps: Int, requestedWidth: Int, requestedHeight: Int, wifiSound: Boolean,
                                        private val host: LocalCarLifeHost?,
                                        private val retryStarterRestart: Boolean) : CarLifeLink.Callback, H264Decoder.Listener {
         val browserAudio = if (wifiSound) BrowserAudioFeed() else null
-        // Xiaomi CarWith and vivo Jovi InCar (com.vivo.car.networking) both register a loopback AudioMix
-        // on USAGE_MEDIA for the CarLife session, so our replay must opt out and pick a real output.
+        // Xiaomi CarWith, vivo Jovi InCar, and OPPO Car+ register a loopback AudioMix on USAGE_MEDIA
+        // for the CarLife session, so our replay must opt out and route directly to the active physical output.
         private val physicalOutput: (() -> android.media.AudioDeviceInfo?)? =
-            if (host == LocalCarLifeHost.XIAOMI || host == LocalCarLifeHost.VIVO_JOVI) ::carWithPhysicalOutput else null
-        private val mediaAudio = CarLifeAudio(browserAudio, navigation = false, excludeFromCapture = physicalOutput != null, physicalOutput = physicalOutput)
-        private val navigationAudio = CarLifeAudio(null, navigation = true, excludeFromCapture = physicalOutput != null, physicalOutput = physicalOutput)
+            if (host == LocalCarLifeHost.XIAOMI || host == LocalCarLifeHost.VIVO_JOVI || host == LocalCarLifeHost.OPPO) ::carWithPhysicalOutput else null
+        private val audioLog: (String) -> Unit = { msg -> main.post { record(msg) } }
+        private val mediaAudio = CarLifeAudio(browserAudio, navigation = false, excludeFromCapture = physicalOutput != null, physicalOutput = physicalOutput, onLog = audioLog)
+        private val navigationAudio = CarLifeAudio(null, navigation = true, excludeFromCapture = physicalOutput != null, physicalOutput = physicalOutput, onLog = audioLog)
+        private val audioManager = getSystemService(android.media.AudioManager::class.java)
+        private val audioDeviceCallback: android.media.AudioDeviceCallback? = if (physicalOutput != null) {
+            object : android.media.AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(addedDevices: Array<out android.media.AudioDeviceInfo>) {
+                    mediaAudio.updatePreferredDevice()
+                    navigationAudio.updatePreferredDevice()
+                }
+                override fun onAudioDevicesRemoved(removedDevices: Array<out android.media.AudioDeviceInfo>) {
+                    mediaAudio.updatePreferredDevice()
+                    navigationAudio.updatePreferredDevice()
+                }
+            }.also { cb -> audioManager.registerAudioDeviceCallback(cb, main) }
+        } else null
 
         override fun onAudioFormat(navigation: Boolean, rate: Int, channels: Int, format: Int) {
             (if (navigation) navigationAudio else mediaAudio).configure(rate, channels, format)
@@ -1183,7 +1410,12 @@ class ProjectionService : Service() {
         fun enableInstrument(enabled: Boolean) {
             if ((instrumentDecoder != null) == enabled) return
             instrumentDecoder?.release()
-            instrumentDecoder = if (enabled) H264Decoder(this) else null
+            val targetProfile = state.value.model.profile
+            // Keep at least 1280×720 before GPU bilinear scaling so 720p text and 3D icons stay crisp,
+            // while still downsampling 1080p+ frames to prevent CPU decode bottlenecks.
+            val targetW = if (targetProfile != null) maxOf(targetProfile.width(), 1280) else 0
+            val targetH = if (targetProfile != null) maxOf(targetProfile.height(), 720) else 0
+            instrumentDecoder = if (enabled) H264Decoder(this, targetW, targetH) else null
             instrumentWaitingForKey = enabled
             preview.clear()
             if (enabled) receiver.execute { requestFrame() }
@@ -1238,6 +1470,7 @@ class ProjectionService : Service() {
         @Synchronized
         fun close() {
             closed = true
+            audioDeviceCallback?.let { runCatching { audioManager.unregisterAudioDeviceCallback(it) } }
             link.stop()
             mediaAudio.close()
             navigationAudio.close()

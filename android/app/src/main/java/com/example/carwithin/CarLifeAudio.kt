@@ -36,6 +36,7 @@ internal class CarLifeAudio(
     private val navigation: Boolean,
     private val excludeFromCapture: Boolean = false,
     private val physicalOutput: (() -> AudioDeviceInfo?)? = null,
+    private val onLog: ((String) -> Unit)? = null,
 ) {
     private var rate = 0
     private var channels = 0
@@ -47,7 +48,6 @@ internal class CarLifeAudio(
     @Synchronized
     fun configure(sampleRate: Int, channelConfig: Int, sampleFormat: Int) {
         if (closed) return
-        reset()
         val count = when (channelConfig) {
             1, AudioFormat.CHANNEL_OUT_MONO -> 1
             2, AudioFormat.CHANNEL_OUT_STEREO -> 2
@@ -57,10 +57,16 @@ internal class CarLifeAudio(
             Log.w("CarWithinAudio", "不支持的音频参数: ${sampleRate}/${channelConfig}/${sampleFormat}")
             return
         }
+        if (rate == sampleRate && channels == count && track != null) {
+            return
+        }
+        reset()
         channels = count
         rate = sampleRate
         reportedFailure = false
-        Log.i("CarWithinAudio", "CarLife ${if (navigation) "导航" else "媒体"}音频已协商: ${rate} Hz / ${channels} 声道")
+        val msg = "CarLife ${if (navigation) "导航" else "媒体"}音频已协商: ${rate} Hz / ${channels} 声道"
+        Log.i("CarWithinAudio", msg)
+        onLog?.invoke(msg)
     }
 
     @Synchronized
@@ -136,7 +142,7 @@ internal class CarLifeAudio(
             browser.send(rate, channels, pcm)
             return
         }
-        val player = track ?: PhoneAudioOutput(createTrack()).also { track = it }
+        val player = track ?: PhoneAudioOutput(createTrack(), onLog).also { track = it }
         player.send(pcm)
     }
 
@@ -154,13 +160,25 @@ internal class CarLifeAudio(
             .setAudioAttributes(attributes.build())
             .setAudioFormat(AudioFormat.Builder().setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .setSampleRate(rate).setChannelMask(mask).build())
-            .setBufferSizeInBytes(maxOf(min, rate * channels * 2 / 10))
+            .setBufferSizeInBytes(maxOf(min, rate * channels * 2 / 2))
             .setTransferMode(AudioTrack.MODE_STREAM).build()
         physicalOutput?.invoke()?.let { device ->
             val accepted = output.setPreferredDevice(device)
-            Log.i("CarWithinAudio", "本机音频输出偏好类型 ${device.type}，系统接受：$accepted")
+            val msg = "本机音频输出偏好：${device.productName} (type=${device.type})，系统接受=$accepted"
+            Log.i("CarWithinAudio", msg)
+            onLog?.invoke(msg)
         }
         return output
+    }
+
+    @Synchronized
+    fun updatePreferredDevice() {
+        val active = track ?: return
+        val device = physicalOutput?.invoke() ?: return
+        val accepted = active.setPreferredDevice(device)
+        val msg = "动态切换音频输出：${device.productName} (type=${device.type})，系统接受=$accepted"
+        Log.i("CarWithinAudio", msg)
+        onLog?.invoke(msg)
     }
 
     @Synchronized
@@ -190,8 +208,11 @@ internal class CarLifeAudio(
 
 
 /** AudioTrack backpressure stays off the CarLife socket thread. */
-private class PhoneAudioOutput(private val track: AudioTrack) : AutoCloseable {
-    private val queue = ArrayBlockingQueue<ByteArray>(12)
+private class PhoneAudioOutput(
+    private val track: AudioTrack,
+    private val onLog: ((String) -> Unit)? = null,
+) : AutoCloseable {
+    private val queue = ArrayBlockingQueue<ByteArray>(32)
     @Volatile private var closed = false
     private val worker = Thread(::play, "CarWithin phone audio").apply { start() }
 
@@ -205,6 +226,7 @@ private class PhoneAudioOutput(private val track: AudioTrack) : AutoCloseable {
 
     private fun play() {
         try {
+            android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_AUDIO)
             track.play()
             var lastRoute = -1
             while (!closed) {
@@ -212,12 +234,16 @@ private class PhoneAudioOutput(private val track: AudioTrack) : AutoCloseable {
                 val written = track.write(frame, 0, frame.size, AudioTrack.WRITE_BLOCKING)
                 if (written < 0 && !closed) {
                     Log.w("CarWithinAudio", "手机 AudioTrack 写入失败: $written")
+                    onLog?.invoke("手机音频写入失败：$written")
                     break
                 }
-                val route = track.routedDevice?.type ?: -1
+                val routed = track.routedDevice
+                val route = routed?.type ?: -1
                 if (route != lastRoute) {
                     lastRoute = route
-                    Log.i("CarWithinAudio", "手机音频路由类型 $route，写入 $written / ${frame.size} 字节")
+                    val msg = "手机音频实际路由：${routed?.productName ?: "未知"} (type=$route)"
+                    Log.i("CarWithinAudio", "$msg，写入 $written / ${frame.size} 字节")
+                    onLog?.invoke(msg)
                 }
             }
         } catch (_: InterruptedException) {
@@ -229,6 +255,9 @@ private class PhoneAudioOutput(private val track: AudioTrack) : AutoCloseable {
             track.release()
         }
     }
+
+    fun setPreferredDevice(device: AudioDeviceInfo?): Boolean =
+        if (closed) false else runCatching { track.setPreferredDevice(device) }.getOrDefault(false)
 
     override fun close() {
         closed = true

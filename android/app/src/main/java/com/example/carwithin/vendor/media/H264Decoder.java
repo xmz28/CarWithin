@@ -32,6 +32,8 @@ public final class H264Decoder {
     private static final int COLOR_FormatYUV420Flexible = 0x7F420888;
 
     private final Listener listener;
+    private final int maxTargetWidth;
+    private final int maxTargetHeight;
 
     private MediaCodec codec;
     private MediaCodec.BufferInfo bufferInfo;
@@ -45,11 +47,23 @@ public final class H264Decoder {
 
     private int[] argb;
     private Bitmap bitmap;
+    private byte[] yBuf;
+    private byte[] uBuf;
+    private byte[] vBuf;
+    private int[] xMap;
+    private int xMapSrcW;
+    private int xMapDstW;
     private long frameIndex;
     private int lastLuma = -1;
 
     public H264Decoder(Listener listener) {
+        this(listener, 0, 0);
+    }
+
+    public H264Decoder(Listener listener, int maxTargetWidth, int maxTargetHeight) {
         this.listener = listener;
+        this.maxTargetWidth = Math.max(0, maxTargetWidth);
+        this.maxTargetHeight = Math.max(0, maxTargetHeight);
     }
 
     public boolean isStarted() {
@@ -177,6 +191,7 @@ public final class H264Decoder {
     }
 
     private void drain() {
+        int latest = -1;
         while (true) {
             int out = codec.dequeueOutputBuffer(bufferInfo, 0);
             if (out == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
@@ -192,18 +207,29 @@ public final class H264Decoder {
                 continue;
             }
             if (out < 0) {
-                return;
+                break;
             }
             if (bufferInfo.size > 0) {
-                render(out);
+                if (latest >= 0) {
+                    codec.releaseOutputBuffer(latest, false);
+                }
+                latest = out;
+            } else {
+                codec.releaseOutputBuffer(out, false);
+            }
+        }
+        if (latest >= 0) {
+            try {
+                render(latest);
                 frameIndex++;
                 listener.onFrameRendered(frameIndex, lastLuma);
+            } finally {
+                codec.releaseOutputBuffer(latest, false);
             }
-            codec.releaseOutputBuffer(out, false);
         }
     }
 
-    /** 把 YUV 输出转成 Bitmap（复用同一个 Bitmap，避免每帧分配）。 */
+    /** 把 YUV 输出转成 Bitmap（复用同一个 Bitmap，批量拷贝平面并按目标尺寸采样）。 */
     private void render(int index) {
         Image image = null;
         try {
@@ -215,9 +241,11 @@ public final class H264Decoder {
         }
         try {
             android.graphics.Rect crop = image.getCropRect();
-            int w = crop.width();
-            int h = crop.height();
-            ensureBitmap(w, h);
+            int srcW = crop.width();
+            int srcH = crop.height();
+            int dstW = (maxTargetWidth > 0 && srcW > maxTargetWidth) ? maxTargetWidth : srcW;
+            int dstH = (maxTargetHeight > 0 && srcH > maxTargetHeight) ? maxTargetHeight : srcH;
+            ensureBitmap(dstW, dstH);
             Image.Plane[] planes = image.getPlanes();
             Image.Plane yp = planes[0];
             Image.Plane up = planes[1];
@@ -225,6 +253,20 @@ public final class H264Decoder {
             ByteBuffer yb = yp.getBuffer();
             ByteBuffer ub = up.getBuffer();
             ByteBuffer vb = vp.getBuffer();
+            int yRem = yb.remaining();
+            int uRem = ub.remaining();
+            int vRem = vb.remaining();
+            if (yBuf == null || yBuf.length < yRem) yBuf = new byte[yRem];
+            if (uBuf == null || uBuf.length < uRem) uBuf = new byte[uRem];
+            if (vBuf == null || vBuf.length < vRem) vBuf = new byte[vRem];
+            int yPos = yb.position(), uPos = ub.position(), vPos = vb.position();
+            yb.get(yBuf, 0, yRem);
+            ub.get(uBuf, 0, uRem);
+            vb.get(vBuf, 0, vRem);
+            yb.position(yPos);
+            ub.position(uPos);
+            vb.position(vPos);
+
             int yRowStride = yp.getRowStride();
             int yPixStride = yp.getPixelStride();
             int uRowStride = up.getRowStride();
@@ -232,24 +274,33 @@ public final class H264Decoder {
             int vRowStride = vp.getRowStride();
             int vPixStride = vp.getPixelStride();
 
+            if (xMap == null || xMapSrcW != srcW || xMapDstW != dstW) {
+                xMap = new int[dstW];
+                for (int x = 0; x < dstW; x++) {
+                    xMap[x] = crop.left + (int) ((long) x * srcW / dstW);
+                }
+                xMapSrcW = srcW;
+                xMapDstW = dstW;
+            }
+
             long sumY = 0;
             int idx = 0;
-            for (int y = 0; y < h; y++) {
-                int sourceY = crop.top + y;
+            for (int y = 0; y < dstH; y++) {
+                int sourceY = crop.top + (int) ((long) y * srcH / dstH);
                 int yBase = sourceY * yRowStride;
                 int uBase = (sourceY >> 1) * uRowStride;
                 int vBase = (sourceY >> 1) * vRowStride;
-                for (int x = 0; x < w; x++) {
-                    int sourceX = crop.left + x;
-                    int Y = yb.get(yBase + sourceX * yPixStride) & 0xFF;
-                    int U = ub.get(uBase + (sourceX >> 1) * uPixStride) & 0xFF;
-                    int V = vb.get(vBase + (sourceX >> 1) * vPixStride) & 0xFF;
+                for (int x = 0; x < dstW; x++) {
+                    int sourceX = xMap[x];
+                    int Y = yBuf[yBase + sourceX * yPixStride] & 0xFF;
+                    int U = uBuf[uBase + (sourceX >> 1) * uPixStride] & 0xFF;
+                    int V = vBuf[vBase + (sourceX >> 1) * vPixStride] & 0xFF;
                     sumY += Y;
                     argb[idx++] = yuv2rgb(Y, U, V);
                 }
             }
-            lastLuma = (int) (sumY / (long) (w * h));
-            bitmap.setPixels(argb, 0, w, 0, 0, w, h);
+            lastLuma = (int) (sumY / (long) (dstW * dstH));
+            bitmap.setPixels(argb, 0, dstW, 0, 0, dstW, dstH);
             listener.onBitmap(bitmap);
         } finally {
             image.close();

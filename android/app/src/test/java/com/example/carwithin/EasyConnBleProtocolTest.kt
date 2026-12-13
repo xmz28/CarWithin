@@ -77,9 +77,38 @@ class EasyConnBleProtocolTest {
             CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL, InstrumentModel.CFMOTO_5, 1220, 2656))
         assertEquals(1080 to 1624, resolveCarLifeCanvas(
             CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL, InstrumentModel.ZONGSHEN_RT150E, 1220, 2656))
+        assertEquals(1920 to 992, resolveCarLifeCanvas(
+            CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL, InstrumentModel.ZONGSHEN_RT250, 1220, 2656))
         assertEquals(1920 to 880, resolveCarLifeCanvas(
             CarLifeResolutionMode.PHONE_PROPORTIONAL, InstrumentModel.KOVE_450RR_MAN_ISLAND_1, 1220, 2656))
         assertEquals(1920 to 864, resolveCarLifeCanvas(
             CarLifeResolutionMode.PHONE_PROPORTIONAL, InstrumentModel.KOVE_450RR_MAN_ISLAND_1, 1080, 2400))
+    }
+
+    @Test
+    fun profileConfiguresZongshenRt250Correctly() {
+        val model = InstrumentModel.ZONGSHEN_RT250
+        val profile = requireNotNull(model.profile)
+        assertEquals(1024, profile.width())
+        assertEquals(528, profile.height())
+        assertEquals(StreamProfile.Scale.STRETCH, profile.scale())
+        assertEquals(24, profile.fps())
+        assertEquals(4194304, profile.bitrate())
+        assertEquals(StreamProfile.Transport.RT150E_TCP, profile.transport())
+        assertTrue(profile.easyConn())
+        assertTrue(profile.hondaTft())
+        assertEquals("net.easyconn.carman.easyride", profile.pxcPackage("com.xmz28.carwithin"))
+        assertTrue(model.usesNamedAp)
+        assertTrue(model.supportsAp)
+        assertTrue(model.matches("ZS_1234"))
+        assertTrue(model.matches("DIRECT-ZS_ABCD"))
+        assertTrue(model.matches("RT250_5678"))
+        assertTrue(!model.matches("Home-Wi-Fi"))
+
+        val local = java.net.InetAddress.getByName("192.168.43.108") as java.net.Inet4Address
+        assertEquals("192.168.43.1", deriveSubnetGateway(local)?.hostAddress)
+        assertTrue(isDashboardBluetoothName("ZS_A1B2"))
+        assertTrue(isDashboardBluetoothName("CYCLONE-RT250"))
+        assertTrue(!isDashboardBluetoothName("Xiaomi Buds 5"))
     }
 }

@@ -18,6 +18,7 @@ public final class MirrorSession {
         void finished();
         default void finished(String reason) { finished(); }
         default void transportLost(String reason) { finished(reason); }
+        default void negotiatedSize(int width, int height) {}
     }
     private static final class KcpLinkLost extends IOException {
         KcpLinkLost() { super("九号七寸 KCP 确认超时"); }
@@ -156,6 +157,7 @@ public final class MirrorSession {
             } else if(pxc!=null) {
                 pxc.start();
                 width=pxc.mediaWidth();height=pxc.mediaHeight();
+                listener.negotiatedSize(width, height);
                 listener.stats((profile.easyConn()?"EasyConn":"极核")+" 仪表已协商 "+width+"×"+height+"，等待画面");
             }
             else if(!self) {
