@@ -363,7 +363,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private var inlineVideoConstraints: [NSLayoutConstraint] = []
     private lazy var pictureInPicture = CarPlayPictureInPicture(surface: videoSurface)
     private let keepAlive = BackgroundKeepAlive()
-    /// ZEEHO_KEY: 内存看门狗——极核 AE6 长时间投屏防 jetsam（迁移自 ae6-key-v108）。
+    /// ZEEHO_KEY: 内存看门狗——极核 AE6 长时间投屏防 jetsam。
     private let zeehoMemoryWatchdog = ZeehoMemoryWatchdog()
     private let keepAliveSwitch = UISwitch()
     private let headUnitOutput = ChoiceMenu(items: HeadUnitOutput.menuOrder.map(\.title), wrapsTitle: true)
@@ -387,10 +387,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         case cfmoto800MTX = 61
         case voge250RR = 62
         case nwt150Pro2025 = 63
+        case cfmoto450MT = 64, cfmoto450NK = 65, cfmoto675NK = 66, cfmoto800NKAdvanced = 67
         case carLinkDirect = 201
         case declaredProtocol = 202
         // Display order is independent of the persisted raw values above.
-        static let menuOrder: [Self] = [.browser, .carLife, .carLinkDirect, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .tailingSeven, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .nwt150Pro2025, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK, .vogeDS800X, .zontes150D, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .voge250RR, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
+        static let menuOrder: [Self] = [.browser, .carLife, .carLinkDirect, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .tailingSeven, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto450MT, .cfmoto450NK, .cfmoto675NK, .cfmoto800NKAdvanced, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .nwt150Pro2025, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK, .vogeDS800X, .zontes150D, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .voge250RR, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
         var menuIndex: Int { Self.menuOrder.firstIndex(of: self)! }
         var isZXMoto: Bool { self == .zxmoto25 || self == .zxmoto26 }
         var zxmotoPresetAddress: String? {
@@ -453,6 +454,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             case .cfmoto700MT: return .cfmoto700MT
             case .cfmoto800MT: return .cfmoto800MT
             case .cfmoto800MTX: return .cfmoto800MTX
+            case .cfmoto450MT: return .cfmoto450MT
+            case .cfmoto450NK: return .cfmoto450NK
+            case .cfmoto675NK: return .cfmoto675NK
+            case .cfmoto800NKAdvanced: return .cfmoto800NKAdvanced
             case .cfmoto675SRR: return .cfmoto675SRR
             case .benelli552X2024: return .benelli552X2024
             case .benelli552X2024Test2: return .benelli552X2024Test2
@@ -1487,7 +1492,9 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         if let profile = outputMode.motorcycleProfile {
             let icon = ReceiverConfiguration.iconSizes[max(0, iconSizeControl.selectedSegmentIndex)].widthMM
-            return DisplayPlan(width: profile.width, height: profile.height, fps: 30, codec: .h264, iconWidthMM: icon)
+            let learned = profile.motoplaySourceCanvas(ssid: ssidField.text ?? "")
+            return DisplayPlan(width: learned?.width ?? profile.width, height: learned?.height ?? profile.height,
+                               fps: 30, codec: .h264, iconWidthMM: icon)
         }
         if let cfmoto = cfmotoProfile {
             let icon = ReceiverConfiguration.iconSizes[max(0, iconSizeControl.selectedSegmentIndex)].widthMM
@@ -1832,7 +1839,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         config.width = plan.width; config.height = plan.height
         config.maxFPS = plan.fps; config.videoCodec = plan.codec
         config.widthPhysicalMM = plan.iconWidthMM
-        config.viewArea = DisplayViewArea.load(output: outputMode.rawValue)
+        config.viewArea = DisplayViewArea.load(output: outputMode.rawValue, instrument: motoplaySettingsKey)
         config.browserPerformance = selectedPerformance
         config.showTouches = showTouchesSwitch.isOn
         if carButtonSwitch.isOn {
@@ -2982,7 +2989,6 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
                      profile, String(running), String(waitingForNetwork)]))
             return
         }
-        // 标记只消费一次：无论这次能否成功启动，都先清掉，避免每次进前台反复重启。
         ZeehoColdStartResume.markStopped()
         log(CWL("极核 AE6 上次为意外中断（{1}），冷启动自动恢复投屏", [ZeehoColdStartResume.diagnosticLine()]))
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
@@ -3095,6 +3101,13 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             stop()
         }
     }
+    override func didReceiveMemoryWarning() {
+        super.didReceiveMemoryWarning()
+        guard running else { return }
+        let state = UIApplication.shared.applicationState
+        log("iOS 内存警告 · 投屏运行中 · 前台=\(state == .active)")
+    }
+
     @objc private func copyLog() { UIPasteboard.general.string = lines.joined(separator: "\n") }
     private func log(_ message: String) {
         log(message, completion: nil)
@@ -3121,7 +3134,7 @@ extension ReceiverViewController {
             (CWL("九号"), [.ninebot43, .ninebot, .ninebotSeven]),
             (CWL("台铃"), [.tailing, .tailingSeven]),
             (CWL("极核"), [.zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3]),
-            (CWL("春风"), [.cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto675SRR, .cfmoto500SR]),
+            (CWL("春风"), [.cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto450MT, .cfmoto450NK, .cfmoto675NK, .cfmoto800NKAdvanced, .cfmoto675SRR, .cfmoto500SR]),
             (CWL("首驱"), [.shouqu, .shouqu5, .shouqu5JPEG, .shouqu62]),
             (CWL("本田"), [.ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .nwt150Pro2025]),
             (CWL("赛科龙"), [.zongshenRT150E]),
@@ -3913,11 +3926,15 @@ extension ReceiverViewController {
     }
 
     /// Row on the display page that opens the CarPlay area editor for the current output.
+    private var motoplaySettingsKey: String? {
+        outputMode.motorcycleProfile?.motoplaySettingsKey(ssid: ssidField.text ?? "")
+    }
+
     private func viewAreaSection() -> SettingsSection {
         SettingsSection(footer: CWL("只让 CarPlay 画在输出画面的一部分，其余留黑。用于只显示画面一部分的仪表或自定义仪表布局。"), [
             .page(CWL("CarPlay 显示区域"), icon: ("rectangle.inset.filled", .systemGreen), detail: { [unowned self] in
                 let plan = self.planDisplay(for: self.targetScreen)
-                let area = DisplayViewArea.load(output: self.outputMode.rawValue)
+                let area = DisplayViewArea.load(output: self.outputMode.rawValue, instrument: self.motoplaySettingsKey)
                 guard !area.isFull else { return CWL("全屏") }
                 let rect = area.rect(width: plan.width, height: plan.height)
                 return "\(rect.width)×\(rect.height)"
@@ -3928,6 +3945,7 @@ extension ReceiverViewController {
     /// Margins of the CarPlay area inside the output frame, saved per output.
     fileprivate func viewAreaPage() -> SettingsPageController {
         let output = outputMode.rawValue
+        let instrument = motoplaySettingsKey
         let preview = ViewAreaPreview()
         let summary = StatusLabel()
         summary.numberOfLines = 0
@@ -3936,22 +3954,22 @@ extension ReceiverViewController {
         return page(CWL("CarPlay 显示区域")) { [unowned self] in
             let plan = self.planDisplay(for: self.targetScreen)
             func refresh() {
-                let rect = DisplayViewArea.load(output: output).rect(width: plan.width, height: plan.height)
+                let rect = DisplayViewArea.load(output: output, instrument: instrument).rect(width: plan.width, height: plan.height)
                 preview.update(width: plan.width, height: plan.height, area: rect)
                 summary.text = CWL("输出画面 {1}×{2}；CarPlay 区域 {3}×{4}，起点 ({5}, {6})。", [
                     String(plan.width), String(plan.height), String(rect.width), String(rect.height),
                     String(rect.x), String(rect.y)])
             }
             refresh()
-            let current = DisplayViewArea.load(output: output)
+            let current = DisplayViewArea.load(output: output, instrument: instrument)
             func margin(_ title: String, _ side: WritableKeyPath<DisplayViewArea, Int>, limit: Int) -> SettingsRow {
                 let stepper = MarginStepper(maximum: limit)
                 stepper.value = current[keyPath: side]
                 stepper.isEnabled = !self.running
                 stepper.addAction(UIAction { _ in
-                    var area = DisplayViewArea.load(output: output)
+                    var area = DisplayViewArea.load(output: output, instrument: instrument)
                     area[keyPath: side] = stepper.value
-                    area.save(output: output)
+                    area.save(output: output, instrument: instrument)
                     refresh()
                 }, for: .valueChanged)
                 return .control(title, stepper)
@@ -3967,7 +3985,7 @@ extension ReceiverViewController {
                 ]),
                 SettingsSection([.action(CWL("恢复全屏"), icon: ("arrow.up.left.and.arrow.down.right", .systemGray)) { [unowned self] in
                     guard !self.running else { return }
-                    DisplayViewArea.full.save(output: output)
+                    DisplayViewArea.full.save(output: output, instrument: instrument)
                     (self.settingsNavigation?.topViewController as? SettingsPageController)?.reload()
                 }])
             ]
@@ -5262,6 +5280,17 @@ extension ReceiverViewController {
     }
 
     private func exportOrShareSessionLogs() {
+        if outputMode.motorcycleProfile?.motoplayInitialCanvas != nil {
+            let plan = (running ? liveDisplay : nil) ?? planDisplay(for: targetScreen)
+            log("\(outputMode.title) · 诊断摘要 · 源画布 \(plan.width)×\(plan.height) · \(motorcycleStatus.text ?? "")") {
+                self.shareExportedSessionLogs()
+            }
+        } else {
+            shareExportedSessionLogs()
+        }
+    }
+
+    private func shareExportedSessionLogs() {
         LocalDiagnosticLog.export { [weak self] url in
             guard let self else { return }
             if let url {
