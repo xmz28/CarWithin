@@ -16,8 +16,8 @@ final class PxcConnection: @unchecked Sendable {
         var skipsEasyConnDiscovery: Bool { self == .ns150la || self == .ns150gx25 || self == .zontes150D || self == .cfmoto800MTX }
         var usesWakeProbe: Bool { self == .ns150la || self == .ns150gx25 }
         var respondsToEveryPull: Bool { self == .ns150la || self == .ns150gx25 || self == .zontes150D || self == .voge250RR }
-        /// CRCP 竖屏仪表自己不发控制心跳，10922 的任一通道静默约 7 秒就会被仪表复位。
-        var sendsControlHeartbeat: Bool { self == .cfmoto800MTX }
+        /// 800MT-X 需要主动保活。赛 600RS 多轮在开流后约 7 秒断线，复用相同的保活流程。
+        var sendsControlHeartbeat: Bool { self == .cfmoto800MTX || self == .qj600RS }
     }
 
     struct MediaSize: Equatable {
@@ -112,6 +112,8 @@ final class PxcConnection: @unchecked Sendable {
     }
     private var negotiated = MediaSize(width: 800, height: 384, fps: 30)
     private var framesSent = 0
+    private var lastFrameRequestAt: TimeInterval?
+    private var heartbeatAcknowledged: Set<ObjectIdentifier> = []
 
     init(localIP: String, targetIP: String, phone: TailingPhoneInfo, dashboard: String,
          identityProvider: @escaping () throws -> TailingIdentity = TailingIdentity.load,
@@ -121,6 +123,7 @@ final class PxcConnection: @unchecked Sendable {
          acknowledgesInstrumentLog: Bool = false,
          packageOverride: String? = nil,
          heartbeatInterval: TimeInterval = 2.0,
+         usesAdvancedEasyConnProfile: Bool = false,
          log: @escaping (String) -> Void) {
         self.heartbeatInterval = heartbeatInterval
         self.packageOverride = packageOverride
@@ -138,7 +141,7 @@ final class PxcConnection: @unchecked Sendable {
         if variant == .easyConnLegacy {
             let destination = targetIP.isEmpty ? (Self.gateway(for: localIP) ?? "") : targetIP
             legacy = EasyConnLegacyBridge(localIP: localIP, targetIP: destination, port: Port.probe,
-                                          phone: phone, log: log)
+                                          phone: phone, profile: usesAdvancedEasyConnProfile ? .nkAdvanced : .legacy, log: log)
         }
         #endif
     }
@@ -150,6 +153,14 @@ final class PxcConnection: @unchecked Sendable {
         #endif
         condition.lock(); defer { condition.unlock() }
         return negotiated
+    }
+
+    var hasWrittenLegacyVideo: Bool {
+        #if canImport(OpenCfMotoCore)
+        return legacy?.hasWrittenVideo ?? false
+        #else
+        return false
+        #endif
     }
 
     /// 由本机 IP 推出来的仪表网关地址：春风仪表热点固定把仪表放在网关（.1）。
@@ -476,12 +487,15 @@ final class PxcConnection: @unchecked Sendable {
                 condition.unlock()
                 if !current { return }
             }
-            // Sundiro Honda、升仕 150D 与 800MT-X：活动视频/控制链路被对端正常关闭，也等同于会话结束，需要重连。
-            let failOnClose = (port == variant.reverseMediaPorts.video && (variant.respondsToEveryPull || (variant == .cfmoto800MTX && isCurrentVideo(socket))))
+            // 已启用保活的档位在活动视频链路收到 EOF 时也需要重连。
+            let failOnClose = (port == variant.reverseMediaPorts.video && (variant.respondsToEveryPull || (variant.sendsControlHeartbeat && isCurrentVideo(socket))))
                 || (port == Port.control && variant.sendsControlHeartbeat && hasHeartbeat(for: socket))
             if let tailing = error as? TailingError, case .closed = tailing,
                !failOnClose || isClosed { return }
-            if !isClosed { log("\(dashboard) TCP\(port) 链路中断：\(error.localizedDescription)") }
+            if !isClosed {
+                let detail = condition.withLock { streamProgress }
+                log("\(dashboard) TCP\(port) 链路中断：\(error.localizedDescription) · \(detail)")
+            }
             condition.lock()
             if p2cChannel === socket { p2cChannel = nil }
             condition.unlock()
@@ -558,8 +572,13 @@ final class PxcConnection: @unchecked Sendable {
         case Command.heartbeat &+ 1 where variant == .voge250RR: break
         case Command.heartbeat:
             try reply(socket, request, payload: Data())
-        case Command.heartbeatAck where variant.sendsControlHeartbeat,
-             Command.serialResultAck where variant == .cfmoto800MTX:
+        case Command.heartbeatAck where variant.sendsControlHeartbeat:
+            let key = ObjectIdentifier(socket)
+            let first = condition.withLock {
+                heartbeatTimers[key] != nil && heartbeatAcknowledged.insert(key).inserted
+            }
+            if first { log("\(dashboard) TCP10922 收到该控制连接的首个保活应答") }
+        case Command.serialResultAck where variant == .cfmoto800MTX:
             break
         case Command.phoneCapabilities where variant.usesWakeProbe,
              Command.queryStatus where variant.usesWakeProbe,
@@ -838,6 +857,7 @@ final class PxcConnection: @unchecked Sendable {
                 throw TailingError.protocolFailure("无极 250RR 拉帧请求积压")
             }
             pendingFrameRequests = variant.respondsToEveryPull ? pendingFrameRequests + 1 : 1
+            lastFrameRequestAt = ProcessInfo.processInfo.systemUptime
             condition.broadcast()
             condition.unlock()
         default:
@@ -857,7 +877,9 @@ final class PxcConnection: @unchecked Sendable {
         defer { condition.unlock() }
         let deadline = Date().addingTimeInterval(10)
         while !closed && failure == nil && pendingFrameRequests == 0 {
-            if !condition.wait(until: deadline) { throw TailingError.timeout("等待仪表逐帧拉取画面") }
+            if !condition.wait(until: deadline) {
+                throw TailingError.timeout("等待仪表逐帧拉取画面 · \(streamProgress)")
+            }
         }
         try checkLocked()
         pendingFrameRequests -= 1
@@ -934,6 +956,14 @@ final class PxcConnection: @unchecked Sendable {
 
     private var isClosed: Bool { condition.lock(); defer { condition.unlock() }; return closed }
 
+    /// Access with condition held.
+    private var streamProgress: String {
+        let lastPull = lastFrameRequestAt.map {
+            String(format: "距上次拉帧 %.1f 秒", ProcessInfo.processInfo.systemUptime - $0)
+        } ?? "尚未收到拉帧请求"
+        return "已发送 \(framesSent) 帧，\(lastPull)"
+    }
+
     private func isCurrentVideo(_ socket: TailingSocket) -> Bool {
         condition.lock(); defer { condition.unlock() }
         return video === socket
@@ -980,6 +1010,7 @@ final class PxcConnection: @unchecked Sendable {
     private func stopHeartbeat(for socket: TailingSocket) {
         condition.lock()
         let timer = heartbeatTimers.removeValue(forKey: ObjectIdentifier(socket))
+        heartbeatAcknowledged.remove(ObjectIdentifier(socket))
         condition.unlock()
         timer?.cancel()
     }
@@ -1036,6 +1067,7 @@ final class PxcConnection: @unchecked Sendable {
         resources.removeAll()
         let timers = Array(heartbeatTimers.values)
         heartbeatTimers.removeAll()
+        heartbeatAcknowledged.removeAll()
         condition.broadcast()
         condition.unlock()
         timers.forEach { $0.cancel() }
