@@ -11,6 +11,7 @@ enum MotorcycleProfile: String, CaseIterable {
     case kove800XHard, voge250RR
     case benelli552X2024, benelli552X2024Test2, benelli552X2025, benelli552X2026
     case zontes150D
+    case cfmoto450MT, cfmoto450NK, cfmoto675NK, cfmoto800NKAdvanced
 
     enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya, kove24, kove450RRH264, kove800XEY }
     var transport: Transport {
@@ -41,6 +42,8 @@ enum MotorcycleProfile: String, CaseIterable {
             .nwt150Pro2025: "五羊本田 NWT150 Pro（2025 款）",
             .zongshenRT150E: "赛科龙 RT150E 5 寸",
             .kove650: "凯越 650", .qjSaisai600RS: "钱江 26 款赛 600RS 竞技版",
+            .cfmoto450MT: "春风 450MT", .cfmoto450NK: "春风 450NK",
+            .cfmoto675NK: "春风 675NK", .cfmoto800NKAdvanced: "春风 800NK Advanced",
             .cfmoto500SR: "春风 500SR", .vogeSR150C: "无极 SR150C",
             .kove800XHard: "凯越 800X 硬汉", .kove800XEasyConn: "凯越 800X（23 款旅行版）", .kove800XTravel24: "凯越 800X（24 款旅行版）",
             .kove450R: "凯越 450R（曼岛一代）", .kove450RR: "凯越 450RR（曼岛二代）",
@@ -59,7 +62,44 @@ enum MotorcycleProfile: String, CaseIterable {
     }
 
     var menuTitle: String { isExperimental ? title + CWL("（实验）") : title }
+    /// Initial CarPlay canvas. The dashboard negotiates the wire dimensions separately.
+    var motoplayInitialCanvas: (width: Int, height: Int)? {
+        switch self {
+        case .cfmoto450MT: return (800, 384)
+        case .cfmoto450NK, .cfmoto675NK: return (800, 400)
+        case .cfmoto800NKAdvanced: return (720, 712)
+        default: return nil
+        }
+    }
+
+    func motoplaySettingsKey(ssid: String) -> String? {
+        guard motoplayInitialCanvas != nil else { return nil }
+        return rawValue + "." + ssid
+    }
+
+    func motoplaySourceCanvas(ssid: String, defaults: UserDefaults = .standard) -> (width: Int, height: Int)? {
+        guard let initial = motoplayInitialCanvas, let key = motoplaySettingsKey(ssid: ssid),
+              !ssid.isEmpty, let size = defaults.array(forKey: "motoplayCanvas." + key) as? [Int],
+              size.count == 2, Self.isValidMotoplayCanvas(width: size[0], height: size[1]) else {
+            return motoplayInitialCanvas
+        }
+        // Avoid replacing a safe fallback with a nearly identical macroblock-aligned size.
+        if size[0] == initial.width && abs(size[1] - initial.height) < 16 { return initial }
+        return (size[0], size[1])
+    }
+
+    func rememberMotoplayCanvas(width: Int, height: Int, ssid: String, defaults: UserDefaults = .standard) {
+        guard !ssid.isEmpty, let key = motoplaySettingsKey(ssid: ssid),
+              Self.isValidMotoplayCanvas(width: width, height: height) else { return }
+        defaults.set([width, height], forKey: "motoplayCanvas." + key)
+    }
+
+    private static func isValidMotoplayCanvas(width: Int, height: Int) -> Bool {
+        (320...1920).contains(width) && (320...1920).contains(height) && width.isMultiple(of: 2) && height.isMultiple(of: 2)
+    }
+
     var width: Int {
+        if let canvas = motoplayInitialCanvas { return canvas.width }
         if self == .zontes150D { return 800 }
         if [.benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026].contains(self) { return 800 }
         if self == .cfmoto800MTX { return 672 }
@@ -72,6 +112,7 @@ enum MotorcycleProfile: String, CaseIterable {
         case .kove450Rally: return 1280; case .kove800X: return 600; case .ns150la: return 896; case .ns150gx25: return 1600; default: return 1280 }
     }
     var height: Int {
+        if let canvas = motoplayInitialCanvas { return canvas.height }
         if self == .zontes150D { return 384 }
         if [.benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026].contains(self) { return 480 }
         if self == .cfmoto800MTX { return 1104 }
@@ -121,6 +162,9 @@ enum MotorcycleProfile: String, CaseIterable {
         }
     }
     var instructions: String {
+        if motoplayInitialCanvas != nil {
+            return CWL("停车后打开仪表的 MotoPlay 手机互联页面，让 iPhone 加入仪表提供的 Wi-Fi，结束官方 App 的投屏，再启动 CarPlay。使用 iPhone 操作，声音走 iPhone 或蓝牙。仅测试仪表热点版本，仪表触控和车把键仍待验证。")
+        }
         if self == .zontes150D { return CWL("加入升仕 150D 仪表 Wi-Fi，结束原厂投屏，打开互联页后启动 CarPlay。此实验档仍待实车确认出画。") }
         if self == .benelli552X2024 {
             return CWL("552X 24 款通用 PXC 配置，初始画布为 800×480，实际输出尺寸由仪表协商。若无法出画，请选择「24款552x 测试2」。先加入仪表 Wi-Fi 并打开互联页面，再启动 CarPlay。")
@@ -180,6 +224,11 @@ enum MotorcycleProfile: String, CaseIterable {
         return profile.pxcVariant == .easyConnLegacy ? nil : profile
     }
     var pxcProfile: CfmotoProfile {
+        if motoplayInitialCanvas != nil {
+            return .init(width: width, height: height, fps: 30, bitrate: 6_000_000,
+                         label: title, discoversEasyConn: true, pxcVariant: .easyConnLegacy,
+                         usesAdvancedEasyConnProfile: self == .cfmoto800NKAdvanced)
+        }
         if self == .zontes150D {
             return .init(width: width, height: height, fps: 30, bitrate: 3_500_000, label: title,
                          discoversEasyConn: true, pxcVariant: .zontes150D,
