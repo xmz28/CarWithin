@@ -1,6 +1,9 @@
 import Foundation
 import Network
 import CoreGraphics
+#if SWIFT_PACKAGE
+import TDSCarKitCore
+#endif
 
 /// All listener/session state is confined to queue. UI callbacks are always main-thread.
 final class NativeReceiver {
@@ -265,7 +268,9 @@ final class NativeReceiver {
                              onLog: { [weak self] in self?.log($0) },
                              requestKeyframe: { [weak self] in self?.requestKeyFrame(reason: "春风解码恢复") },
                              onGiveUp: { [weak self] in self?.expireInstrumentRecovery(.cfmoto, run: run) },
-                             onReconnected: { [weak self] address in self?.watchVideoAfterReconnect(.cfmoto, address: address, run: run) })
+                             onReconnected: { [weak self] address in self?.watchVideoAfterReconnect(.cfmoto, address: address, run: run) },
+                             onTouch: { [weak self] in self?.handleInstrumentTouch($0) },
+                             instrumentTouchEnabled: configuration.instrumentTouchEnabled)
             }
             if let profile = configuration.motorcycleProfile {
                 let address = configuration.motorcycleAddress ?? ""
@@ -322,7 +327,9 @@ final class NativeReceiver {
                     }
                     self.motorcyclePXC.start(localAddress: configuration.address, targetAddress: address, phone: phone,
                         profile: profile.pxcProfile, onState: state, onLog: log, requestKeyframe: keyframe,
-                        onGiveUp: onGiveUp, onReconnected: onReconnected, onNegotiatedCanvas: onNegotiatedCanvas)
+                        onGiveUp: onGiveUp, onReconnected: onReconnected, onNegotiatedCanvas: onNegotiatedCanvas,
+                        onTouch: { [weak self] in self?.handleInstrumentTouch($0) },
+                        instrumentTouchEnabled: configuration.instrumentTouchEnabled)
                 } else if profile.transport == .kove450RRH264 {
                     // Connect this push sender only when an authenticated video source exists.
                     let token = self.koveVideoSource.currentRevision
@@ -555,6 +562,25 @@ final class NativeReceiver {
 
     func stop() { queue.async { [weak self] in self?.stopOnQueue() } }
     private var activeMedia: CarPlayMediaSession? { sessions.values.first(where: { $0.media != nil })?.media }
+    /// 仪表触屏回传：每个 pointerId 的最新归一化状态，聚合后统一上报。
+    private var instrumentTouches: [Int: InstrumentTouchPoint] = [:]
+    /// 仪表触屏回传：把 PxcConnection 上报的增量触点聚合成当前完整状态后转发。
+    /// 每次调用都上报「当前所有按住的手指」，让 TouchSlots 一次性同步。
+    private func handleInstrumentTouch(_ points: [InstrumentTouchPoint]) {
+        queue.async { [weak self] in
+            guard let self else { return }
+            for point in points {
+                if point.down { self.instrumentTouches[point.id] = point }
+                else { self.instrumentTouches.removeValue(forKey: point.id) }
+            }
+            let all = self.instrumentTouches.values.map {
+                TouchPoint(id: $0.id, x: $0.x, y: $0.y)
+            }
+            // touches() 内部 TouchSlots.update 会保留仍按住的手指、释放消失的手指，勿先清空。
+            self.touches(source: "instrument", all)
+        }
+    }
+
     /// All fingers currently held by `source` (normalized 0…1); an empty list releases them.
     func touches(source: String, _ points: [TouchPoint]) {
         queue.async { [weak self] in

@@ -51,6 +51,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     WUYANG_NWT150_PRO_2025("五羊本田 NWT150 Pro 2025 款 7 寸（实验）",
         StreamProfile.easyConn(1024, 608, 30, 3500000, StreamProfile.Transport.NWT150_PRO_2025_TCP)),
     HONDA_NWG150("本田 NWG150 7 寸（实验）", StreamProfile.easyConn(1024, 608, 30, 4000000, StreamProfile.Transport.NS150LA_TCP)),
+    HONDA_NWZ150("五羊本田 NWZ150 7 寸（实验）", StreamProfile.easyConn(1024, 600, 30, 4000000, StreamProfile.Transport.NS150LA_TCP)),
     ZEEHO_AE3("极核 AE3 / AE3i 5 寸（实验）", StreamProfile.zeehoAe3()),
     KOVE_450R("凯越 450R（曼岛一代）（实验）", StreamProfile.kove450R(), byteCatBLE = false),
     CFMOTO_800MTX("春风 800MT-X（实验）", StreamProfile.easyConn(448, 736, 30, 3500000, StreamProfile.Transport.CFMOTO_800MTX_TCP)),
@@ -106,6 +107,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         HONDA_NS150LA, HONDA_NS150GX -> name?.startsWith("DIRECT-go-SDH-", ignoreCase = true) == true
         HONDA_NS125LA -> name?.startsWith("DIRECT-LA-", ignoreCase = true) == true
         HONDA_NWG150 -> name?.matches(Regex("(?i)(?:DIRECT-go-)?NWG150-[A-Za-z0-9]{6}")) == true
+        HONDA_NWZ150 -> name?.matches(Regex("(?i)(?:DIRECT-go-)?NWZ150-[A-Za-z0-9]{6}")) == true
         VOGE_SR250GT -> name?.matches(Regex("(?i)(?:DIRECT-)?VOGE-[0-9A-F]{4}")) == true
         ZONGSHEN_RC401, ZXMOTO_500RR_2025, ZXMOTO_500RR_2026 -> false
         ZONGSHEN_RT250 -> name?.matches(Regex("(?i)(?:DIRECT-)?(?:ZS|CYCLONE|RT250)[-_].+")) == true

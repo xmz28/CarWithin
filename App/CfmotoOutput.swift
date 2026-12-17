@@ -62,12 +62,15 @@ final class CfmotoOutput {
                onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
                requestKeyframe: @escaping () -> Void, onGiveUp: (() -> Void)? = nil,
                onReconnected: ((String) -> Void)? = nil, testPattern: Bool = false,
-               onNegotiatedCanvas: ((PxcConnection.MediaSize) -> Void)? = nil) {
+               onNegotiatedCanvas: ((PxcConnection.MediaSize) -> Void)? = nil,
+               onTouch: (([InstrumentTouchPoint]) -> Void)? = nil,
+               instrumentTouchEnabled: Bool = false) {
         stop()
         let next = Session(queue: queue, localAddress: localAddress, targetAddress: targetAddress,
                            phone: phone, profile: profile, testPattern: testPattern,
                            onState: onState, onLog: onLog, requestKeyframe: requestKeyframe, onGiveUp: onGiveUp,
-                           onReconnected: onReconnected, onNegotiatedCanvas: onNegotiatedCanvas)
+                           onReconnected: onReconnected, onNegotiatedCanvas: onNegotiatedCanvas,
+                           onTouch: onTouch, instrumentTouchEnabled: instrumentTouchEnabled)
         session = next
         next.start()
     }
@@ -98,6 +101,8 @@ final class CfmotoOutput {
         let onGiveUp: (() -> Void)?
         let onReconnected: ((String) -> Void)?
         let onNegotiatedCanvas: ((PxcConnection.MediaSize) -> Void)?
+        let onTouch: (([InstrumentTouchPoint]) -> Void)?
+        let instrumentTouchEnabled: Bool
         private let lock = NSLock()
         private var cancelled = false
         private var acceptingFrames = true
@@ -139,7 +144,8 @@ final class CfmotoOutput {
         init(queue: DispatchQueue, localAddress: String, targetAddress: String, phone: TailingPhoneInfo,
              profile: CfmotoProfile, testPattern: Bool, onState: @escaping (String) -> Void, onLog: @escaping (String) -> Void,
              requestKeyframe: @escaping () -> Void, onGiveUp: (() -> Void)?,
-             onReconnected: ((String) -> Void)?, onNegotiatedCanvas: ((PxcConnection.MediaSize) -> Void)?) {
+             onReconnected: ((String) -> Void)?, onNegotiatedCanvas: ((PxcConnection.MediaSize) -> Void)?,
+             onTouch: (([InstrumentTouchPoint]) -> Void)?, instrumentTouchEnabled: Bool) {
             self.queue = queue
             self.localAddress = localAddress
             self.targetAddress = targetAddress
@@ -156,6 +162,8 @@ final class CfmotoOutput {
             self.onGiveUp = onGiveUp
             self.onReconnected = onReconnected
             self.onNegotiatedCanvas = onNegotiatedCanvas
+            self.onTouch = onTouch
+            self.instrumentTouchEnabled = instrumentTouchEnabled
         }
 
         func start() {
@@ -218,7 +226,9 @@ final class CfmotoOutput {
                                              acknowledgesInstrumentLog: profile.acknowledgesInstrumentLog,
                                              packageOverride: profile.packageOverride,
                                              legacyCaptureSize: legacyCaptureSize,
-                                             usesAdvancedEasyConnProfile: profile.usesAdvancedEasyConnProfile, log: onLog)
+                                             usesAdvancedEasyConnProfile: profile.usesAdvancedEasyConnProfile,
+                                             instrumentTouchEnabled: instrumentTouchEnabled, log: onLog)
+                    conn.onTouch = { [weak self] points in self?.onTouch?(points) }
                     guard installConnection(conn) else { break }
                     do {
                         try conn.start()

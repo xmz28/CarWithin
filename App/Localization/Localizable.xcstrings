@@ -26797,6 +26797,50 @@
           }
         }
       }
+    },
+    "五羊本田 NWZ150": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wuyang Honda NWZ150"
+          }
+        }
+      }
+    },
+    "停车后打开仪表手机互联页面，让 iPhone 加入仪表 Wi-Fi，结束五羊本田 App 的投屏后，在这里启动 CarPlay。此档沿用 NWG150 的 EasyConn/PXC 配置，初始画布 1024×600，实际尺寸由仪表协商。NWZ150 采用 Wi LINK 2.0 域控架构，已完成实车验证。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When parked, open the dashboard phone-link page, join the dashboard Wi-Fi on iPhone, stop the Wuyang Honda app casting, then start CarPlay here. This profile reuses the NWG150 EasyConn/PXC configuration with a 1024x600 initial canvas; actual size is negotiated by the dashboard. The NWZ150 uses a Wi LINK 2.0 domain-controller architecture, and has been verified on a real vehicle."
+          }
+        }
+      }
+    },
+    "仪表触控回传": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dashboard touch relay"
+          }
+        }
+      }
+    },
+    "仪表带触摸屏时开启：向仪表声明支持触控，并把仪表上的点按回传给 CarPlay。需要仪表本身支持并下发触控数据；不支持的仪表开启后无影响。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Enable when the dashboard has a touchscreen: advertise touch support to the dashboard and relay its taps to CarPlay. Requires a dashboard that supports and sends touch data; enabling it on unsupported dashboards has no effect."
+          }
+        }
+      }
     }
   },
   "version": "1.0"

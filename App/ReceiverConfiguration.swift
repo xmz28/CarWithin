@@ -77,6 +77,8 @@ struct ReceiverConfiguration {
     var viewArea = DisplayViewArea.full
     var browserPerformance: BrowserPerformance = .auto
     var showTouches = false
+    /// 仪表触屏回传触控到 CarPlay（PXC 媒体通道 cmdType 32）。
+    var instrumentTouchEnabled = false
     /// Square PNG (≤ 192 px) for the car button on the CarPlay home screen; nil hides it.
     var oemIconPNG: Data?
     var oemIconLabel = "CarWithin"

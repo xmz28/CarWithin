@@ -36,7 +36,7 @@ final class ThinkerRideBLE {
         let profilesByTransport: [(MotorcycleProfile.Transport, Set<MotorcycleProfile>)] = [
             (.easyConn, [.cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto675SRR, .benelliTRK, .vogeDS800X,
                          .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .ns150la, .sundiroNS125LA,
-                         .ns150gx25, .wuyangNWG150, .nwt150Pro2025, .zongshenRT150E, .ufr150vvl, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .voge250RR,
+                         .ns150gx25, .wuyangNWG150, .wuyangNWZ150, .nwt150Pro2025, .zongshenRT150E, .ufr150vvl, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .voge250RR,
                          .kove800XEasyConn, .kove450RRHighPerf, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .zontes150D,
                          .cfmoto450MT, .cfmoto450NK, .cfmoto675NK, .cfmoto800NKAdvanced, .wuyangNWF150, .storr500, .vogeDS625X]),
             (.yunmo, [.kove625X, .moriniXCape1200]),
@@ -110,11 +110,15 @@ final class ThinkerRideBLE {
         try expect(nwg.width == 1024 && nwg.height == 600 && nwg.pxcVariant == .ns150la && nwg.discoversEasyConn,
                    "NWG150 uses its instrument canvas and the handshake tested on the vehicle")
         try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.acknowledgesChannelAuth }
-                   == [.ns150gx25, .wuyangNWG150, .wuyangNWF150],
+                   == [.ns150gx25, .wuyangNWG150, .wuyangNWF150, .wuyangNWZ150],
                    "only presets that require the channel authentication acknowledgement enable it")
-        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.acknowledgesInstrumentLog } == [.wuyangNWG150],
-                   "NWG150-only acknowledgement is isolated from other presets")
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.acknowledgesInstrumentLog } == [.wuyangNWG150, .wuyangNWZ150],
+                   "instrument-log acknowledgement is isolated to the NWG150-family presets")
         try expect(nwg.requiresFreshVideoAfterCodecFailure, "NWG150 resumes projection from a fresh frame")
+        let nwz = MotorcycleProfile.wuyangNWZ150.pxcProfile
+        try expect(nwz.width == 1024 && nwz.height == 600 && nwz.pxcVariant == .ns150la && nwz.discoversEasyConn
+                   && nwz.requiresFreshVideoAfterCodecFailure,
+                   "NWZ150 inherits the NWG150 EasyConn preset as an experimental profile")
         let honda = MotorcycleProfile.ns150la.pxcProfile
         try expect(honda.pxcVariant == .ns150la && honda.discoversEasyConn, "NS150LA uses its EasyConn variant")
         let ns150gx = MotorcycleProfile.ns150gx25.pxcProfile
@@ -127,13 +131,13 @@ final class ThinkerRideBLE {
         try expect(storr.width == 480 && storr.height == 624 && storr.pxcVariant == .storr500, "STORR500 aligned portrait")
         try expect(MotorcycleProfile.vogeDS625X.pxcProfile.pxcVariant == .qj600RS, "DS625X clock response")
         try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant == .standardHeartbeat } == [.zontes368G, .cfmoto500SR], "dual heartbeat isolated")
-        for model in [MotorcycleProfile.wuyangNWF150, .storr500, .vogeDS625X] {
+        for model in [MotorcycleProfile.wuyangNWF150, .storr500, .vogeDS625X, .wuyangNWZ150] {
             try expect(model.isExperimental && !model.title.isEmpty, "new models are experimental")
         }
         let rt150e = MotorcycleProfile.zongshenRT150E.pxcProfile
         try expect(rt150e.width == 480 && rt150e.height == 720 && rt150e.fps == 24 && rt150e.pxcVariant == .ns125la && rt150e.packageOverride == "net.easyconn.carman.easyride", "RT150E portrait PXC settings")
         try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.packageOverride != nil } == [.zongshenRT150E, .ufr150vvl, .zontes150D], "PXC package override limited to the designated profiles")
-        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.cfmoto800MTX, .zontes368G, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .nwt150Pro2025, .zongshenRT150E, .ufr150vvl, .qjSaisai600RS, .cfmoto500SR, .kove800XEasyConn, .voge250RR, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .zontes150D] + motoplay + [.wuyangNWF150, .storr500, .vogeDS625X],
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.cfmoto800MTX, .zontes368G, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .nwt150Pro2025, .zongshenRT150E, .ufr150vvl, .qjSaisai600RS, .cfmoto500SR, .kove800XEasyConn, .voge250RR, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .zontes150D] + motoplay + [.wuyangNWF150, .storr500, .vogeDS625X, .wuyangNWZ150],
                    "only known profiles use nonstandard PXC variants")
         try expect(MotorcycleProfile.cfmoto700MT.autoStartPxcProfile != nil
                    && MotorcycleProfile.benelli552X2025.autoStartPxcProfile == nil

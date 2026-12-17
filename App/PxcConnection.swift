@@ -56,6 +56,8 @@ final class PxcConnection: @unchecked Sendable {
         static let probeAck: UInt32 = 0x70000011
 
         static let configCapture: UInt16 = 16
+        /// 仪表触屏事件（cmdType 32），不回应答。
+        static let touch: UInt16 = 32
         static let getVersion: UInt16 = 48
         static let mediaHeartbeat: UInt16 = 64
         static let configExtend: UInt16 = 96
@@ -76,6 +78,11 @@ final class PxcConnection: @unchecked Sendable {
     private let variant: Variant
     private let acknowledgesChannelAuth: Bool
     private let acknowledgesInstrumentLog: Bool
+    /// 是否向仪表声明 supportScreenTouch 并接收触屏回传。
+    private let instrumentTouchEnabled: Bool
+    /// 归一化触控点回调（0…1），由上层转成 CarPlay HID。
+    var onTouch: (([InstrumentTouchPoint]) -> Void)?
+    private var touchDecoder = InstrumentTouchDecoder(canvasWidth: 1024, canvasHeight: 600)
     private let phone: TailingPhoneInfo
     private let dashboard: String
     private let identityProvider: () throws -> TailingIdentity
@@ -127,6 +134,7 @@ final class PxcConnection: @unchecked Sendable {
          legacyCaptureSize: (width: Int, height: Int)? = nil,
          heartbeatInterval: TimeInterval = 2.0,
          usesAdvancedEasyConnProfile: Bool = false,
+         instrumentTouchEnabled: Bool = false,
          log: @escaping (String) -> Void) {
         self.heartbeatInterval = heartbeatInterval
         self.packageOverride = packageOverride
@@ -134,6 +142,7 @@ final class PxcConnection: @unchecked Sendable {
         self.variant = variant
         self.acknowledgesChannelAuth = acknowledgesChannelAuth
         self.acknowledgesInstrumentLog = acknowledgesInstrumentLog
+        self.instrumentTouchEnabled = instrumentTouchEnabled
         self.localIP = localIP
         self.targetIP = targetIP
         self.phone = phone
@@ -677,6 +686,11 @@ final class PxcConnection: @unchecked Sendable {
         ]
         if variant == .cfmoto800MTX { replyObject["supportSyncCorrectTime"] = false }
         if variant.packageName != nil { replyObject["supportFunctionEx"] = 0 }
+        // 声明支持仪表触屏回传：仅当用户开启开关时追加，键顺序放最后（与 CFDL26 家族一致）。
+        if instrumentTouchEnabled {
+            replyObject["supportScreenTouch"] = true
+            log("\(dashboard) 已向仪表声明 supportScreenTouch（接收触屏回传）")
+        }
         if variant == .zontes150D {
             condition.lock()
             signedMediaIdentity = signature
@@ -787,8 +801,20 @@ final class PxcConnection: @unchecked Sendable {
 
     // MARK: - 媒体面
 
+    /// 把一帧 cmdType 32 触控 body 解码成归一化触点；同步到 condition 保护的可变解码器。
+    private func consumeTouch(_ body: Data) -> [InstrumentTouchPoint]? {
+        condition.lock(); defer { condition.unlock() }
+        let points = touchDecoder.consume(body)
+        return points.isEmpty ? nil : points
+    }
+
     private func media(_ socket: TailingSocket, port: UInt16, _ request: TailingProtocol.Auxiliary) throws {
         switch request.command {
+        case Command.touch:
+            // 仪表触屏回传：cmdType 32，从不回应。未开启时忽略。
+            guard instrumentTouchEnabled else { return }
+            guard let points = consumeTouch(request.payload) else { return }
+            onTouch?(points)
         case Command.configCapture:
             let body = request.payload
             log("\(dashboard) 媒体配置 command=16，长度=\(body.count)，原始字节=\(body.prefix(64).map { String(format: "%02x", $0) }.joined())")
@@ -819,6 +845,7 @@ final class PxcConnection: @unchecked Sendable {
             }
             condition.lock()
             negotiated = MediaSize(width: alignedWidth, height: alignedHeight, fps: fps > 0 ? fps : 30)
+            touchDecoder = InstrumentTouchDecoder(canvasWidth: alignedWidth, canvasHeight: alignedHeight)
             configured = true
             condition.broadcast()
             condition.unlock()
