@@ -18,13 +18,13 @@ class SymCruisym250Test {
         assertEquals(StreamProfile.Codec.JPEG, profile.codec())
         assertEquals(StreamProfile.Scale.FIT, profile.scale())
         assertFalse(profile.easyConn())
-        assertEquals(1024 to 464, profile.width() to profile.height())
+        assertEquals(800 to 352, profile.width() to profile.height())
         assertEquals(10, profile.fps())
         assertEquals(1_500_000, profile.bitrate())
         assertEquals(90, profile.jpegQuality())
         assertEquals("九号 4.3 寸 JPEG（测试）", profile.label())
         assertEquals(
-            proportionalCanvasSize(1024, 464, forceLandscape = false),
+            proportionalCanvasSize(800, 352, forceLandscape = false),
             resolveCarLifeCanvas(CarLifeResolutionMode.INSTRUMENT_PROPORTIONAL, model, 1220, 2712),
         )
 
