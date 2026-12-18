@@ -319,7 +319,7 @@ enum MotorcycleProfile: String, CaseIterable {
             acknowledgesChannelAuth = true
         case .nwt150Pro2025:
             variant = .nwt150Pro2025; bitrate = 3_500_000
-            acknowledgesChannelAuth = false
+            acknowledgesChannelAuth = true
         default:
             variant = .standard; bitrate = 3_500_000
             acknowledgesChannelAuth = false

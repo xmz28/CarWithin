@@ -13,7 +13,7 @@ final class PxcConnection: @unchecked Sendable {
 
         var packageName: String? { self == .ns125la || usesWakeProbe ? "com.sundirohonda.app" : nil }
         var reverseMediaPorts: (media: UInt16, video: UInt16) { self == .zontes150D ? (10711, 10710) : (10921, 10920) }
-        var skipsEasyConnDiscovery: Bool { self == .ns150la || self == .ns150gx25 || self == .zontes150D || self == .cfmoto800MTX || self == .storr500 }
+        var skipsEasyConnDiscovery: Bool { self == .ns150la || self == .ns150gx25 || self == .nwt150Pro2025 || self == .zontes150D || self == .cfmoto800MTX || self == .storr500 }
         var usesWakeProbe: Bool { self == .ns150la || self == .ns150gx25 }
         var respondsToEveryPull: Bool { self == .ufr150vvl || self == .ns150la || self == .ns150gx25 || self == .zontes150D || self == .voge250RR }
         /// 800MT-X 需要主动保活。赛 600RS 多轮在开流后约 7 秒断线，复用相同的保活流程。
@@ -264,9 +264,9 @@ final class PxcConnection: @unchecked Sendable {
                 log("EasyConn 未发现 mDNS，尝试用户地址/网关的 10930 完整握手；失败不会视为已找到仪表")
             }
             guard !targetIP.isEmpty, targetIP != localIP else { throw TailingError.protocolFailure("未找到仪表地址") }
-        }
-        if variant == .nwt150Pro2025, !TailingDiscovery.isOnSameSubnet(localIP: localIP, peerIP: targetIP) {
-            throw TailingError.protocolFailure(CWL("仪表 IP 不在当前 Wi-Fi 网段，请清空仪表 IP 后重试。"))
+            if variant == .nwt150Pro2025, !TailingDiscovery.isOnSameSubnet(localIP: localIP, peerIP: targetIP) {
+                throw TailingError.protocolFailure(CWL("仪表 IP 不在当前 Wi-Fi 网段，请清空仪表 IP 后重试。"))
+            }
         }
         let loaded = try identityProvider()
         if variant == .ns150la {
@@ -312,6 +312,7 @@ final class PxcConnection: @unchecked Sendable {
     private func probe() throws {
         var lastError: Error?
         for attempt in 1...4 {
+            if try waitForNS150LAIdentity(until: Date()) { return }
             do {
                 let socket = try TailingSocket.create()
                 defer { socket.close() }
@@ -319,14 +320,18 @@ final class PxcConnection: @unchecked Sendable {
                 try exchangeProbe(on: socket, attempt: attempt)
                 return
             } catch {
+                if try waitForNS150LAIdentity(until: Date()) { return }
                 lastError = error
                 log("\(dashboard) 探测仪表\(targetIP):\(Port.probe) 第 \(attempt) 次失败：\(error.localizedDescription)")
                 if let tailing = error as? TailingError, case .system(_, let code) = tailing, code == EPERM {
                     log("系统拒绝访问局域网（EPERM）。请到 iPhone「设置 → 隐私与安全性 → 本地网络」把 CarWithin 打开后重试。")
                 }
-                if attempt < 4 { Thread.sleep(forTimeInterval: 1.2) }
+                if attempt < 4 {
+                    if try waitForNS150LAIdentity(until: Date().addingTimeInterval(1.2)) { return }
+                }
             }
         }
+        if try waitForNS150LAIdentity(until: Date()) { return }
         throw lastError ?? TailingError.timeout("探测仪表")
     }
 
@@ -490,8 +495,9 @@ final class PxcConnection: @unchecked Sendable {
                 condition.unlock()
                 if !current { return }
             }
-            // 已启用保活的档位在活动视频链路收到 EOF 时也需要重连。
-            let failOnClose = (port == variant.reverseMediaPorts.video && (variant.respondsToEveryPull || (variant.sendsControlHeartbeat && isCurrentVideo(socket))))
+            // 已启用保活或 NWT150 Pro 的档位在活动视频链路收到 EOF 时也需要重连。
+            let failOnClose = (port == variant.reverseMediaPorts.video
+                && (variant.respondsToEveryPull || ((variant.sendsControlHeartbeat || variant == .nwt150Pro2025) && isCurrentVideo(socket))))
                 || (port == Port.control && variant.sendsControlHeartbeat && hasHeartbeat(for: socket))
             if let tailing = error as? TailingError, case .closed = tailing,
                !failOnClose || isClosed { return }
@@ -584,10 +590,10 @@ final class PxcConnection: @unchecked Sendable {
         case Command.serialResultAck where variant == .cfmoto800MTX:
             break
         case Command.phoneCapabilities where variant.usesWakeProbe,
-             Command.queryStatus where variant.usesWakeProbe,
-             Command.queryWeather where variant.usesWakeProbe:
+             Command.queryStatus where variant.usesWakeProbe || variant == .nwt150Pro2025,
+             Command.queryWeather where variant.usesWakeProbe || variant == .nwt150Pro2025:
             try reply(socket, request, payload: Data())
-        case Command.updateNotice where variant.usesWakeProbe || variant == .cfmoto800MTX || variant == .voge250RR:
+        case Command.updateNotice where variant.usesWakeProbe || variant == .nwt150Pro2025 || variant == .cfmoto800MTX || variant == .voge250RR:
             // Match the instrument's empty acknowledgement without opening an update session.
             try reply(socket, request, payload: Data())
             log("\(dashboard) 收到 0x000104a0，已回复空确认 0x000104a1")
@@ -601,7 +607,7 @@ final class PxcConnection: @unchecked Sendable {
         default:
             log(String(format: "\(dashboard) 控制通道未命名命令 0x%08x（%d 字节）",
                        request.command, request.payload.count))
-            if (variant == .ns125la || variant == .ns150gx25 || variant == .qj600RS || variant == .yilianTravel || variant == .cfmoto800MTX), Self.needsGenericAck(request.command) {
+            if (variant == .ns125la || variant == .ns150gx25 || variant == .nwt150Pro2025 || variant == .qj600RS || variant == .yilianTravel || variant == .cfmoto800MTX), Self.needsGenericAck(request.command) {
                 try reply(socket, request, payload: Data())
                 log(String(format: "\(dashboard) → 已回 0x%08x", request.command &+ 1))
             }
@@ -764,9 +770,7 @@ final class PxcConnection: @unchecked Sendable {
     }
 
     static func controlReplyFrame(to request: TailingProtocol.Control, variant: Variant, payload: Data) throws -> Data {
-        let isNWTReply = variant == .nwt150Pro2025
-            && (request.command == Command.clientInfoAck || request.command == Command.queryTime)
-        let echoesIdentifier = isNWTReply || variant == .ns150gx25 || variant == .zontes150D || variant == .voge250RR
+        let echoesIdentifier = variant == .nwt150Pro2025 || variant == .ns150gx25 || variant == .zontes150D || variant == .voge250RR
         return try TailingProtocol.control(request.command &+ 1,
                                            identifier: echoesIdentifier ? request.identifier : 0, payload: payload)
     }

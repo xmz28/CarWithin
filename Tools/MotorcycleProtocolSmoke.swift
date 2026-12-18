@@ -104,13 +104,13 @@ final class ThinkerRideBLE {
         let nwt = MotorcycleProfile.nwt150Pro2025
         try expect(nwt.isExperimental && nwt.defaultAddress.isEmpty && nwt.pxcProfile.discoversEasyConn
                    && nwt.pxcProfile.width == 1024 && nwt.pxcProfile.height == 608
-                   && nwt.pxcProfile.pxcVariant == .nwt150Pro2025,
-                   "NWT150 requires its own experimental EasyConn preset")
+                   && nwt.pxcProfile.pxcVariant == .nwt150Pro2025 && nwt.pxcProfile.acknowledgesChannelAuth,
+                   "NWT150 requires its own experimental EasyConn preset with 0x103b0 acknowledgement")
         let nwg = MotorcycleProfile.wuyangNWG150.pxcProfile
         try expect(nwg.width == 1024 && nwg.height == 600 && nwg.pxcVariant == .ns150la && nwg.discoversEasyConn,
                    "NWG150 uses its instrument canvas and the handshake tested on the vehicle")
         try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.acknowledgesChannelAuth }
-                   == [.ns150gx25, .wuyangNWG150, .wuyangNWF150],
+                   == [.ns150gx25, .wuyangNWG150, .nwt150Pro2025, .wuyangNWF150],
                    "only presets that require the channel authentication acknowledgement enable it")
         try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.acknowledgesInstrumentLog } == [.wuyangNWG150],
                    "NWG150-only acknowledgement is isolated from other presets")
