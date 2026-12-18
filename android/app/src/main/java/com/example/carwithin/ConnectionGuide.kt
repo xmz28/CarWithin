@@ -36,6 +36,7 @@ internal val InstrumentModel.setup: String get() = when {
     profile?.isZeeho() == true -> "先检查已有 P2P 连接，核对仪表名称。若没有画面，尝试用原厂应用开启导航投屏，再返回这里检查连接。"
     name.startsWith("CFMOTO_") -> "退出春风 App 的投屏，用车把按键打开仪表互联或 MotoPlay 页面并停留。若有配网码，可从图片读取热点信息。"
     name.startsWith("HONDA_") || this == WUYANG_NWT150_PRO_2025 -> "结束本田原厂应用投屏，打开仪表手机互联页，核对仪表显示的设备名和手机上的连接。"
+    this == KYMCO_H150 -> "结束光阳原厂应用投屏，打开仪表手机互联页，核对仪表显示的设备名和手机上的连接。"
     name.startsWith("BENELLI_552X") -> "按年款选择档位，打开仪表手机互联页。24 款标准档无画面时，停止后再试 24 款测试 2。"
     is500rr -> "选择对应年款，结束原厂应用投屏。优先加入仪表热点并核对实际网关，两个年款的默认地址不同。"
     name.startsWith("KOVE_") -> "退出凯越 App 的投屏，打开仪表互联页。确认年款与仪表版本，再选择仪表网络。"
