@@ -89,3 +89,4 @@ This guide summarizes connection steps, default IPs, and verification scope for 
 - **Voge**: 250RR (choose Apple mode on the dashboard connection screen; test pattern verified on-bike), DS800X, SR150C.
 - **Benelli**: 552X (2024 generic PXC plus 24 Test 2 / 25 / 26 EasyConn legacy presets at `192.168.0.1`; see [Benelli 552X notes](../benelli-552x.md)), TRK 502/702/702X.
 - **Zontes & Moto Morini**: Zontes 150D (`192.168.13.1`), 368E, 368G, 703RR; Moto Morini X-Cape 1200 (`192.168.4.1`). Always quit official companion apps before connecting.
+- **SYM Cruisym 250 (2026, 7-inch, Experimental, Android)**: Join the instrument Wi-Fi (e.g. `SmartWF-…`) → use the current hotspot (AP) → start CarLife. Reuses existing Yunmo JPEG (on-vehicle report `800×352`, `Scale.STRETCH`); ([notes](../三阳巡弋250-20261214.md)).

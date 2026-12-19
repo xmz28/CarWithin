@@ -82,6 +82,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         StreamProfile.easyConn(800, 480, 25, 3500000, StreamProfile.Transport.QJ600RS_TCP)),
     ZXMOTO_500RR_2025("张雪 500RR 25 款（实验）", StreamProfile.zxmoto500rrProfile()),
     ZXMOTO_500RR_2026("张雪 500RR 26 款（实验）", StreamProfile.zxmoto500rrProfile()),
+    SYM_CRUISYM_250_2026("三阳 巡弋250 26 款 7 寸（实验）", StreamProfile.symCruisym250()),
     CFMOTO_450MT("春风 450MT MotoPlay（实验）",
         StreamProfile.easyConn(800, 384, 30, 6000000, StreamProfile.Transport.PXC_LEGACY)),
     CFMOTO_450NK("春风 450NK MotoPlay（实验）",
@@ -103,6 +104,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     val usesThinkerRide get() = profile?.transport() == StreamProfile.Transport.THINKERRIDE_TCP
     val usesEasyConnBle get() = profile?.easyConnBle() == true
     val is500rr get() = profile?.zxmoto500rr() == true
+    val isSymCruisym get() = this == SYM_CRUISYM_250_2026
     val preferGateway get() = this == VOGE_250RR || profile?.legacyPxc() == true || is500rr || this == GAOKIN_STORR500 || this == VOGE_DS625X_2026
     val usesManualGateway get() = preferGateway || this == HAOJUE_UFR150_VVL ||
         this == QJ_SAI_600_RS || this == KOVE_800X_TRAVEL_2023
@@ -111,6 +113,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         HONDA_NWF150 -> "192.168.0.1"
         VOGE_DS625X_2026 -> "192.168.13.1"
         BENELLI_552X_2024_TEST2, BENELLI_552X_2025, BENELLI_552X_2026 -> "192.168.0.1"
+        SYM_CRUISYM_250_2026 -> null
         else -> defaultGateway
     }
     private val defaultGateway get() = when (profile?.transport()) {
@@ -153,7 +156,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         ZXMOTO_820R -> name?.matches(Regex("(?i)(?:iteAP|ZXMOTO-[A-Za-z0-9-]+)")) == true
         HAOJUE_UFR150_VVL, QJ_SAI_600_RS, KOVE_800X_TRAVEL_2023 -> false
         IMPORTED -> !name.isNullOrBlank()
-        BROWSER, WUYANG_NWT150_PRO_2025 -> false
+        BROWSER, WUYANG_NWT150_PRO_2025, SYM_CRUISYM_250_2026 -> false
         else -> DeviceCatalog.ninebotCandidate(name)
     }
 
