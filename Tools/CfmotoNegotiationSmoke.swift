@@ -214,11 +214,11 @@ func ns150gx25Session(identity: TailingIdentity) throws {
     let probe = try TailingSocket.listening(localIP: address, port: 10930)
     defer { probe.close() }
     let phone = TailingPhoneInfo(package: "test", versionCode: 18, model: "iPhone", systemVersion: "18.0",
-                                 width: 1600, height: 700, rotation: 1)
+                                 width: 1024, height: 448, rotation: 1)
     let capturedLogs = NS150GXBox<[String]>([])
     let connection = PxcConnection(localIP: address, targetIP: address, phone: phone, dashboard: "NS150GX（25 款）",
                                    identityProvider: { identity }, discoversEasyConn: false, variant: .ns150gx25,
-                                   acknowledgesChannelAuth: true,
+                                   acknowledgesChannelAuth: true, captureSizeOverride: (1024, 448),
                                    log: { line in capturedLogs.set(capturedLogs.get() + [line]) })
     defer { connection.close() }
     let started = DispatchSemaphore(value: 0)
@@ -289,7 +289,7 @@ func ns150gx25Session(identity: TailingIdentity) throws {
     let configBody = Data([0x20, 0x03, 0x5e, 0x01, 0, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0]
         + Array(repeating: 0, count: 16) + Array(repeating: 0x41, count: 344))
     let configAck = try media(aux, 16, token: 42, configBody)
-    try ns150gxExpect(configAck.command == 17 && configAck.token == 42 && configAck.payload == Data([2, 0, 0, 0, 0x20, 0x03, 0x5e, 0x01, 0]), "NS150GX 800x350 9-byte media config reply")
+    try ns150gxExpect(configAck.command == 17 && configAck.token == 42 && configAck.payload == Data([2, 0, 0, 0, 0, 4, 0xc0, 1, 0]), "NS150GX 1024x448 9-byte media config reply")
     let startAck = try media(aux, 112, token: 43)
     try ns150gxExpect(startAck.command == 113 && startAck.token == 43, "NS150GX media dataStart reply")
 
@@ -297,7 +297,7 @@ func ns150gx25Session(identity: TailingIdentity) throws {
     defer { video.close() }
     try ns150gxExpect(started.wait(timeout: .now() + 4) == .success, "NS150GX handshake completed")
     if let error = startError.get() { throw error }
-    try ns150gxExpect(connection.mediaSize == .init(width: 800, height: 350, fps: 30), "NS150GX negotiated 800x350@30")
+    try ns150gxExpect(connection.mediaSize == .init(width: 1024, height: 448, fps: 30), "NS150GX negotiated 1024x448@30")
 
     // Pull 1: empty frame response (4 zero bytes)
     try video.write(TailingProtocol.auxiliary(114, token: 100))
@@ -313,7 +313,7 @@ func ns150gx25Session(identity: TailingIdentity) throws {
     let header = try video.readExactly(4, timeout: 2)
     try ns150gxExpect(Int(header.uint32LE(0)) == sample.count, "NS150GX H.264 frame length")
     try ns150gxExpect(try video.readExactly(sample.count, timeout: 2) == sample, "NS150GX H.264 frame bytes")
-    print("PASS: NS150GX (2025) PXC handshake, 0x103b0 redaction, 9B 800x350 reply and pull-paced H.264")
+    print("PASS: NS150GX (2025) PXC handshake, 0x103b0 redaction, 9B 1024x448 reply and pull-paced H.264")
 }
 
 func nwt150Pro2025Session(identity: TailingIdentity, touch: Bool = false) throws {

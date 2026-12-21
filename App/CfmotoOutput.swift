@@ -26,7 +26,7 @@ struct CfmotoProfile: Equatable {
     /// 覆盖探测/身份回包里的 packageName（部分亿连车机只认特定包名）。
     var packageOverride: String? = nil
     var usesAdvancedEasyConnProfile = false
-    var overridesLegacyCaptureSize = false
+    var overridesCaptureSize = false
 
     static let fiveInch = CfmotoProfile(width: 800, height: 386, fps: 25, bitrate: 2_500_000, label: "春风 5 寸")
     static let sixInch = CfmotoProfile(width: 1024, height: 515, fps: 30, bitrate: 4_500_000, label: "春风 6.2 寸")
@@ -218,7 +218,7 @@ final class CfmotoOutput {
                         }
                         attemptAddress = current
                     }
-                    let legacyCaptureSize = profile.overridesLegacyCaptureSize
+                    let captureSizeOverride = profile.overridesCaptureSize
                         ? (width: profile.pxcWidth, height: profile.pxcHeight) : nil
                     let conn = PxcConnection(localIP: attemptAddress, targetIP: targetAddress,
                                              phone: phone, dashboard: profile.label,
@@ -228,7 +228,7 @@ final class CfmotoOutput {
                                              acknowledgesChannelAuth: profile.acknowledgesChannelAuth,
                                              acknowledgesInstrumentLog: profile.acknowledgesInstrumentLog,
                                              packageOverride: profile.packageOverride,
-                                             legacyCaptureSize: legacyCaptureSize,
+                                             captureSizeOverride: captureSizeOverride,
                                              usesAdvancedEasyConnProfile: profile.usesAdvancedEasyConnProfile,
                                              instrumentTouchEnabled: instrumentTouchEnabled, log: onLog)
                     conn.onTouch = { [weak self] points in self?.onTouch?(points) }

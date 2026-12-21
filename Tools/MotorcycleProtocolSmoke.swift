@@ -22,7 +22,7 @@ struct CfmotoProfile {
     var requiresFreshVideoAfterCodecFailure = false
     var packageOverride: String? = nil
     var usesAdvancedEasyConnProfile = false
-    var overridesLegacyCaptureSize = false
+    var overridesCaptureSize = false
 }
 struct ConfigurationError: Error { let message: String; init(_ message: String) { self.message = message } }
 final class ThinkerRideBLE {
@@ -54,7 +54,7 @@ final class ThinkerRideBLE {
         let benelli = [MotorcycleProfile.benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026]
         try expect(Set(benelli.map(\.rawValue)).count == 4, "552X years have independent persistence keys")
         let trk = MotorcycleProfile.benelliTRK.pxcProfile
-        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.overridesLegacyCaptureSize } == [.benelli552X2025], "only 2025 overrides negotiated capture size")
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.overridesCaptureSize } == MotorcycleProfile.allCases.filter { $0 == .benelli552X2025 || $0 == .ns150gx25 }, "capture size override profiles")
         let generic552 = MotorcycleProfile.benelli552X2024.pxcProfile
         try expect(generic552.width == 800 && generic552.height == 480 && generic552.bitrate == trk.bitrate && generic552.pxcVariant == .standard,
                    "generic 2024 preset retains native TRK transport")
@@ -63,7 +63,7 @@ final class ThinkerRideBLE {
             let correctsCaptureSize = profile == .benelli552X2025
             let expectedHeight = correctsCaptureSize ? 368 : 480
             try expect(legacy.width == 800 && legacy.height == expectedHeight && legacy.fps == 30 && legacy.bitrate == 6_000_000
-                       && legacy.overridesLegacyCaptureSize == correctsCaptureSize,
+                       && legacy.overridesCaptureSize == correctsCaptureSize,
                        "552X legacy defaults match the contributor's working encoder")
             try expect(legacy.pxcVariant == .easyConnLegacy && legacy.discoversEasyConn && legacy.label == profile.title,
                        "552X legacy transport and per-year label")
@@ -122,8 +122,8 @@ final class ThinkerRideBLE {
         let honda = MotorcycleProfile.ns150la.pxcProfile
         try expect(honda.pxcVariant == .ns150la && honda.discoversEasyConn, "NS150LA uses its EasyConn variant")
         let ns150gx = MotorcycleProfile.ns150gx25.pxcProfile
-        try expect(ns150gx.pxcVariant == .ns150gx25 && ns150gx.discoversEasyConn && ns150gx.width == 1600 && ns150gx.height == 700 && ns150gx.bitrate == 4_000_000,
-                   "NS150GX 2025 uses its EasyConn variant and 2x 800x350 canvas")
+        try expect(ns150gx.pxcVariant == .ns150gx25 && ns150gx.discoversEasyConn && ns150gx.width == 1024 && ns150gx.height == 448 && ns150gx.bitrate == 4_000_000,
+                   "NS150GX 2025 uses its EasyConn variant and 1024x448 canvas")
         try expect(MotorcycleProfile.ns150gx25.menuTitle == MotorcycleProfile.ns150gx25.title, "verified NS150GX (2025) menu title omits experimental suffix")
         let nwf = MotorcycleProfile.wuyangNWF150.pxcProfile
         try expect(nwf.width == 600 && nwf.height == 726 && nwf.pxcVariant == .ns150gx25 && nwf.bitrate == 4_000_000, "NWF150 portrait")

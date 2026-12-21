@@ -75,6 +75,7 @@ final class PxcConnection: @unchecked Sendable {
     private var discoveryPackage: String?
     private let packageOverride: String?
     private let discoversEasyConn: Bool
+    private let captureSizeOverride: (width: Int, height: Int)?
     private let variant: Variant
     private let acknowledgesChannelAuth: Bool
     private let acknowledgesInstrumentLog: Bool
@@ -131,7 +132,7 @@ final class PxcConnection: @unchecked Sendable {
          acknowledgesChannelAuth: Bool = false,
          acknowledgesInstrumentLog: Bool = false,
          packageOverride: String? = nil,
-         legacyCaptureSize: (width: Int, height: Int)? = nil,
+         captureSizeOverride: (width: Int, height: Int)? = nil,
          heartbeatInterval: TimeInterval = 2.0,
          usesAdvancedEasyConnProfile: Bool = false,
          instrumentTouchEnabled: Bool = false,
@@ -139,6 +140,7 @@ final class PxcConnection: @unchecked Sendable {
         self.heartbeatInterval = heartbeatInterval
         self.packageOverride = packageOverride
         self.discoversEasyConn = discoversEasyConn
+        self.captureSizeOverride = captureSizeOverride
         self.variant = variant
         self.acknowledgesChannelAuth = acknowledgesChannelAuth
         self.acknowledgesInstrumentLog = acknowledgesInstrumentLog
@@ -153,7 +155,7 @@ final class PxcConnection: @unchecked Sendable {
         if variant == .easyConnLegacy {
             let destination = targetIP.isEmpty ? (Self.gateway(for: localIP) ?? "") : targetIP
             legacy = EasyConnLegacyBridge(localIP: localIP, targetIP: destination, port: Port.probe,
-                                          phone: phone, profile: usesAdvancedEasyConnProfile ? .nkAdvanced : .legacy, captureSize: legacyCaptureSize, log: log)
+                                          phone: phone, profile: usesAdvancedEasyConnProfile ? .nkAdvanced : .legacy, captureSize: captureSizeOverride, log: log)
         }
         #endif
     }
@@ -190,7 +192,7 @@ final class PxcConnection: @unchecked Sendable {
     }
 
     struct CaptureConfiguration {
-        let size: MediaSize
+        var size: MediaSize
         let reportedFPS: UInt32?
         let encoder: UInt32
         let extensionFlag: UInt8?
@@ -833,7 +835,10 @@ final class PxcConnection: @unchecked Sendable {
                     throw TailingError.protocolFailure("升仕 150D 媒体身份回显不匹配")
                 }
             }
-            let capture = try Self.captureConfiguration(body, variant: variant)
+            var capture = try Self.captureConfiguration(body, variant: variant)
+            if let captureSizeOverride {
+                capture.size = MediaSize(width: captureSizeOverride.width, height: captureSizeOverride.height, fps: capture.size.fps)
+            }
             let size = capture.size
             let width = Int(body.uint16LE(0)), height = Int(body.uint16LE(2))
             let fps = size.fps, encoder = capture.encoder

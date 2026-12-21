@@ -14,7 +14,7 @@ struct CfmotoProfile {
     var requiresFreshVideoAfterCodecFailure = false
     var packageOverride: String? = nil
     var usesAdvancedEasyConnProfile = false
-    var overridesLegacyCaptureSize = false
+    var overridesCaptureSize = false
 }
 struct ConfigurationError: Error { let message: String; init(_ message: String) { self.message = message } }
 final class ThinkerRideBLE {
