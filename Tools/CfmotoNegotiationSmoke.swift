@@ -218,7 +218,7 @@ func ns150gx25Session(identity: TailingIdentity) throws {
     let capturedLogs = NS150GXBox<[String]>([])
     let connection = PxcConnection(localIP: address, targetIP: address, phone: phone, dashboard: "NS150GX（25 款）",
                                    identityProvider: { identity }, discoversEasyConn: false, variant: .ns150gx25,
-                                   acknowledgesChannelAuth: true, captureSizeOverride: (1024, 448),
+                                   acknowledgesChannelAuth: true, legacyCaptureSize: (1024, 448),
                                    log: { line in capturedLogs.set(capturedLogs.get() + [line]) })
     defer { connection.close() }
     let started = DispatchSemaphore(value: 0)

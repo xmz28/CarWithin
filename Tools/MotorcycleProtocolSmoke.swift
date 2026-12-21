@@ -22,7 +22,7 @@ struct CfmotoProfile {
     var requiresFreshVideoAfterCodecFailure = false
     var packageOverride: String? = nil
     var usesAdvancedEasyConnProfile = false
-    var overridesCaptureSize = false
+    var overridesLegacyCaptureSize = false
 }
 struct ConfigurationError: Error { let message: String; init(_ message: String) { self.message = message } }
 final class ThinkerRideBLE {
@@ -54,7 +54,7 @@ final class ThinkerRideBLE {
         let benelli = [MotorcycleProfile.benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026]
         try expect(Set(benelli.map(\.rawValue)).count == 4, "552X years have independent persistence keys")
         let trk = MotorcycleProfile.benelliTRK.pxcProfile
-        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.overridesCaptureSize } == MotorcycleProfile.allCases.filter { $0 == .benelli552X2025 || $0 == .ns150gx25 }, "capture size override profiles")
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.overridesLegacyCaptureSize } == MotorcycleProfile.allCases.filter { $0 == .benelli552X2025 || $0 == .ns150gx25 }, "capture size override profiles")
         let generic552 = MotorcycleProfile.benelli552X2024.pxcProfile
         try expect(generic552.width == 800 && generic552.height == 480 && generic552.bitrate == trk.bitrate && generic552.pxcVariant == .standard,
                    "generic 2024 preset retains native TRK transport")
@@ -63,7 +63,7 @@ final class ThinkerRideBLE {
             let correctsCaptureSize = profile == .benelli552X2025
             let expectedHeight = correctsCaptureSize ? 368 : 480
             try expect(legacy.width == 800 && legacy.height == expectedHeight && legacy.fps == 30 && legacy.bitrate == 6_000_000
-                       && legacy.overridesCaptureSize == correctsCaptureSize,
+                       && legacy.overridesLegacyCaptureSize == correctsCaptureSize,
                        "552X legacy defaults match the contributor's working encoder")
             try expect(legacy.pxcVariant == .easyConnLegacy && legacy.discoversEasyConn && legacy.label == profile.title,
                        "552X legacy transport and per-year label")

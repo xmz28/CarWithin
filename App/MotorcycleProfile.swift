@@ -224,7 +224,7 @@ enum MotorcycleProfile: String, CaseIterable {
             text += "\n" + CWL("适用 2025/2026 款 NS125LA ABS 版 5 寸 TFT；CBS 版是普通液晶仪表，没有视频通道，不适用。先在系统「设置 → WLAN」加入仪表热点 DIRECT-LA-xxxxxx（默认密码 12345678），在仪表上打开投屏页面，再在这里启动 CarPlay。仪表地址 192.168.13.1，画面按 800×480@30 协商。若连上就断，先强制退出官方「新大洲本田」App：它常驻占用 10920–10922 端口。iOS 没有 Wi-Fi Direct，只能加入车机热点，不能静默 P2P。")
         }
         if self == .ns150gx25 {
-            return CWL("新大洲本田 NS150GX（25 款）。先在系统设置加入 DIRECT-go-SDH- 开头的仪表 Wi-Fi 并退出原厂新大洲本田 App，打开仪表手机互联页面，再在这里启动 CarPlay。仪表 IP 留空时自动取本机网段 .1（默认 192.168.49.1）。投屏窗口为 1024×448，声音沿用 iPhone 或蓝牙，使用 iPhone 操作 CarPlay。")
+            return CWL("已通过新大洲本田 NS150GX（25 款）实车投屏验证。先在系统设置加入 DIRECT-go-SDH- 开头的仪表 Wi-Fi 并退出原厂新大洲本田 App，打开仪表手机互联页面，再在这里启动 CarPlay。仪表 IP 留空时自动取本机网段 .1（默认 192.168.49.1）。投屏窗口为 1024×448，声音沿用 iPhone 或蓝牙，使用 iPhone 操作 CarPlay。")
         }
         if self == .zongshenRT150E {
             text += "\n" + CWL("赛科龙 RT150E（宗申 RT1E 5 寸 TFT）：加入仪表热点 ZS_xxxx，仪表停在二维码互联页约 10 秒，强杀赛科龙 App 后启动。画面按仪表上报的 480×720@24 竖屏输出。")
@@ -262,7 +262,7 @@ enum MotorcycleProfile: String, CaseIterable {
             // The legacy engine fixes encoding at 30 FPS / 6 Mbps and negotiates the canvas.
             return .init(width: width, height: height, fps: 30, bitrate: 6_000_000,
                          label: title, discoversEasyConn: true, pxcVariant: .easyConnLegacy,
-                         overridesCaptureSize: self == .benelli552X2025)
+                         overridesLegacyCaptureSize: self == .benelli552X2025)
         }
         if self == .cfmoto800MTX {
             return .init(width: width, height: height, fps: 30, bitrate: 3_500_000,
@@ -330,6 +330,6 @@ enum MotorcycleProfile: String, CaseIterable {
         }
         return .init(width: width, height: height, fps: 30, bitrate: bitrate,
                      label: title, discoversEasyConn: true, pxcVariant: variant,
-                     acknowledgesChannelAuth: acknowledgesChannelAuth, overridesCaptureSize: self == .ns150gx25)
+                     acknowledgesChannelAuth: acknowledgesChannelAuth, overridesLegacyCaptureSize: self == .ns150gx25)
     }
 }

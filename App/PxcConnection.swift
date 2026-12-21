@@ -75,7 +75,7 @@ final class PxcConnection: @unchecked Sendable {
     private var discoveryPackage: String?
     private let packageOverride: String?
     private let discoversEasyConn: Bool
-    private let captureSizeOverride: (width: Int, height: Int)?
+    private let legacyCaptureSize: (width: Int, height: Int)?
     private let variant: Variant
     private let acknowledgesChannelAuth: Bool
     private let acknowledgesInstrumentLog: Bool
@@ -132,7 +132,7 @@ final class PxcConnection: @unchecked Sendable {
          acknowledgesChannelAuth: Bool = false,
          acknowledgesInstrumentLog: Bool = false,
          packageOverride: String? = nil,
-         captureSizeOverride: (width: Int, height: Int)? = nil,
+         legacyCaptureSize: (width: Int, height: Int)? = nil,
          heartbeatInterval: TimeInterval = 2.0,
          usesAdvancedEasyConnProfile: Bool = false,
          instrumentTouchEnabled: Bool = false,
@@ -140,7 +140,7 @@ final class PxcConnection: @unchecked Sendable {
         self.heartbeatInterval = heartbeatInterval
         self.packageOverride = packageOverride
         self.discoversEasyConn = discoversEasyConn
-        self.captureSizeOverride = captureSizeOverride
+        self.legacyCaptureSize = legacyCaptureSize
         self.variant = variant
         self.acknowledgesChannelAuth = acknowledgesChannelAuth
         self.acknowledgesInstrumentLog = acknowledgesInstrumentLog
@@ -155,7 +155,7 @@ final class PxcConnection: @unchecked Sendable {
         if variant == .easyConnLegacy {
             let destination = targetIP.isEmpty ? (Self.gateway(for: localIP) ?? "") : targetIP
             legacy = EasyConnLegacyBridge(localIP: localIP, targetIP: destination, port: Port.probe,
-                                          phone: phone, profile: usesAdvancedEasyConnProfile ? .nkAdvanced : .legacy, captureSize: captureSizeOverride, log: log)
+                                          phone: phone, profile: usesAdvancedEasyConnProfile ? .nkAdvanced : .legacy, captureSize: legacyCaptureSize, log: log)
         }
         #endif
     }
@@ -836,8 +836,8 @@ final class PxcConnection: @unchecked Sendable {
                 }
             }
             var capture = try Self.captureConfiguration(body, variant: variant)
-            if let captureSizeOverride {
-                capture.size = MediaSize(width: captureSizeOverride.width, height: captureSizeOverride.height, fps: capture.size.fps)
+            if let legacyCaptureSize {
+                capture.size = MediaSize(width: legacyCaptureSize.width, height: legacyCaptureSize.height, fps: capture.size.fps)
             }
             let size = capture.size
             let width = Int(body.uint16LE(0)), height = Int(body.uint16LE(2))
