@@ -835,12 +835,14 @@ final class PxcConnection: @unchecked Sendable {
                     throw TailingError.protocolFailure("升仕 150D 媒体身份回显不匹配")
                 }
             }
+            let width = Int(body.uint16LE(0)), height = Int(body.uint16LE(2))
             var capture = try Self.captureConfiguration(body, variant: variant)
-            if let legacyCaptureSize {
+            if variant == .ns150gx25, width == 800, height == 350 {
+                capture.size = MediaSize(width: 1024, height: 448, fps: capture.size.fps)
+            } else if let legacyCaptureSize {
                 capture.size = MediaSize(width: legacyCaptureSize.width, height: legacyCaptureSize.height, fps: capture.size.fps)
             }
             let size = capture.size
-            let width = Int(body.uint16LE(0)), height = Int(body.uint16LE(2))
             let fps = size.fps, encoder = capture.encoder
             let alignedWidth = size.width, alignedHeight = size.height
             condition.lock()

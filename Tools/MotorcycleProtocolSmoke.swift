@@ -122,8 +122,8 @@ final class ThinkerRideBLE {
         let honda = MotorcycleProfile.ns150la.pxcProfile
         try expect(honda.pxcVariant == .ns150la && honda.discoversEasyConn, "NS150LA uses its EasyConn variant")
         let ns150gx = MotorcycleProfile.ns150gx25.pxcProfile
-        try expect(ns150gx.pxcVariant == .ns150gx25 && ns150gx.discoversEasyConn && ns150gx.width == 1024 && ns150gx.height == 448 && ns150gx.bitrate == 4_000_000,
-                   "NS150GX 2025 uses its EasyConn variant and 1024x448 canvas")
+        try expect(ns150gx.pxcVariant == .ns150gx25 && ns150gx.discoversEasyConn && ns150gx.width == 1600 && ns150gx.height == 700 && ns150gx.bitrate == 4_000_000,
+                   "NS150GX 2025 uses its EasyConn variant and 1600x700 CarPlay canvas")
         try expect(MotorcycleProfile.ns150gx25.menuTitle == MotorcycleProfile.ns150gx25.title, "verified NS150GX (2025) menu title omits experimental suffix")
         let nwf = MotorcycleProfile.wuyangNWF150.pxcProfile
         try expect(nwf.width == 600 && nwf.height == 726 && nwf.pxcVariant == .ns150gx25 && nwf.bitrate == 4_000_000, "NWF150 portrait")

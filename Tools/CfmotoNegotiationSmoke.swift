@@ -214,7 +214,7 @@ func ns150gx25Session(identity: TailingIdentity) throws {
     let probe = try TailingSocket.listening(localIP: address, port: 10930)
     defer { probe.close() }
     let phone = TailingPhoneInfo(package: "test", versionCode: 18, model: "iPhone", systemVersion: "18.0",
-                                 width: 1024, height: 448, rotation: 1)
+                                 width: 1600, height: 700, rotation: 1)
     let capturedLogs = NS150GXBox<[String]>([])
     let connection = PxcConnection(localIP: address, targetIP: address, phone: phone, dashboard: "NS150GX（25 款）",
                                    identityProvider: { identity }, discoversEasyConn: false, variant: .ns150gx25,
