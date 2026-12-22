@@ -28886,6 +28886,40 @@
         }
       }
     },
+    "春风 800NK 小屏": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CFMOTO 800NK 5-inch"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "春风 800NK 小屏"
+          }
+        }
+      }
+    },
+    "适用于标准版 5 寸非触摸仪表。停车后打开仪表的「手机互联」，让 iPhone 加入仪表 Wi-Fi，退出官方春风 App，再启动 CarPlay。用 iPhone 操作，声音走手机或头盔蓝牙。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "For the standard 5-inch non-touch dash. While parked, open phone connectivity on the dash, join its Wi-Fi on your iPhone, quit the CFMOTO app, and start CarPlay. Use your iPhone for controls and the phone or a Bluetooth helmet for audio."
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "适用于标准版 5 寸非触摸仪表。停车后打开仪表的「手机互联」，让 iPhone 加入仪表 Wi-Fi，退出官方春风 App，再启动 CarPlay。用 iPhone 操作，声音走手机或头盔蓝牙。"
+          }
+        }
+      }
+    },
     "昵称与展示": {
       "localizations": {
         "en": {

@@ -393,17 +393,17 @@ final class NativeReceiver {
                                     : "NS150LA 仪表持续连接失败超过 3 分钟，已停止 CarPlay")
                             }
                         }
-                    } else if profile == .cfmoto800MTX {
+                    } else if profile.usesCfmotoCRCP {
                         onGiveUp = { [weak self] in
                             self?.queue.async { [weak self] in
                                 guard let self, self.generation == generation else { return }
-                                self.fail("春风 800MT-X 仪表持续连接失败超过 3 分钟，已停止 CarPlay")
+                                self.fail("\(profile.title)仪表持续连接失败超过 3 分钟，已停止 CarPlay")
                             }
                         }
                     } else {
                         onGiveUp = nil
                     }
-                    let onReconnected: ((String) -> Void)? = profile == .cfmoto800MTX
+                    let onReconnected: ((String) -> Void)? = profile.usesCfmotoCRCP
                         ? { [weak self] address in self?.watchVideoAfterReconnect(.cfmoto, address: address, run: generation) }
                         : nil
                     let onNegotiatedCanvas: ((PxcConnection.MediaSize) -> Void)?
@@ -970,7 +970,7 @@ final class NativeReceiver {
                         else { self.zeeho.append(data, codec: codec, keyframe: keyframe) }
                     }
                     if configuration.ninebotAddress != nil || configuration.cfmotoProfile != nil ||
-                        configuration.motorcycleProfile == .cfmoto800MTX ||
+                        configuration.motorcycleProfile?.usesCfmotoCRCP == true ||
                         (configuration.zeehoAddress != nil && configuration.zeehoProfile == .zeeho62) {
                         if self.lastInstrumentVideoAt != nil || keyframe {
                             if self.lastInstrumentVideoAt == nil || self.instrumentVideoStale {

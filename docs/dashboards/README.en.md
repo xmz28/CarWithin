@@ -51,6 +51,10 @@ This guide summarizes connection steps, default IPs, and verification scope for 
 
 - **CFMOTO 5-inch and 6.2-inch**:
   - Join the dashboard Wi-Fi, close official CFMOTO casting, enable projection on the dashboard, and start CarPlay. Uses an independent PXC session (`10920/10921/10922` + probe `10930`); blank IP tries `.1` on the local subnet.
+- **CFMOTO 800NK Standard (5-inch non-touch dashboard)**
+  1. While parked, open phone connectivity on the dashboard. In CarWithin, go to Settings → Wi-Fi & Network and add `DIRECT-go-CFMOTO-<dashboard ID>`. Enter the dashboard password and make sure your iPhone joins that network.
+  2. Under Current Output, choose “CFMOTO 800NK 5-inch” and tap ✓ to save.
+  3. Tap Start CarPlay on This iPhone. Use the iPhone for input and leave the IP address and display settings at their defaults. The 800NK Advanced has its own preset.
 - **CFMOTO 800MT-X (Experimental, portrait)**:
   - Force-quit the official CFMOTO app, open the MotoPlay QR screen on the dashboard, optionally scan the QR code in CarWithin to import Wi-Fi credentials, join the Wi-Fi (`192.168.49.1`), and start CarPlay (672×1104 portrait source canvas scaled to the negotiated dashboard size). See [800MT-X adaptation notes](../cfmoto-800mtx-adaptation.md).
 

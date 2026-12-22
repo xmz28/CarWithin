@@ -13,7 +13,7 @@ enum MotorcycleProfile: String, CaseIterable {
     case zontes150D
     case cfmoto450MT, cfmoto450NK, cfmoto675NK, cfmoto800NKAdvanced
 
-    case wuyangNWF150, storr500, vogeDS625X, wuyangNWZ150
+    case wuyangNWF150, storr500, vogeDS625X, wuyangNWZ150, cfmoto800NK
 
     enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya, kove24, kove450RRH264, kove800XEY }
     var transport: Transport {
@@ -49,6 +49,7 @@ enum MotorcycleProfile: String, CaseIterable {
             .kove650: "凯越 650", .qjSaisai600RS: "钱江 26 款赛 600RS 竞技版",
             .cfmoto450MT: "春风 450MT", .cfmoto450NK: "春风 450NK",
             .cfmoto675NK: "春风 675NK", .cfmoto800NKAdvanced: "春风 800NK Advanced",
+            .cfmoto800NK: "春风 800NK 小屏",
             .cfmoto500SR: "春风 500SR", .vogeSR150C: "无极 SR150C",
             .kove800XHard: "凯越 800X 硬汉", .kove800XEasyConn: "凯越 800X（23 款旅行版）", .kove800XTravel24: "凯越 800X（24 款旅行版）",
             .kove450R: "凯越 450R（曼岛一代）", .kove450RR: "凯越 450RR（曼岛二代）",
@@ -59,12 +60,14 @@ enum MotorcycleProfile: String, CaseIterable {
         switch self {
         // On-dashboard video confirmed by the maintainer, a contributor, or a public test report.
         case .kove625X, .kove800XHard, .kove450RRManIsland2, .qjSaisai600RS,
-             .ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E:
+             .ns150la, .sundiroNS125LA, .ns150gx25, .zongshenRT150E, .cfmoto800NK:
             return false
         default:
             return true
         }
     }
+
+    var usesCfmotoCRCP: Bool { self == .cfmoto800MTX || self == .cfmoto800NK }
 
     var menuTitle: String { isExperimental ? title + CWL("（实验）") : title }
     /// Initial CarPlay canvas. The dashboard negotiates the wire dimensions separately.
@@ -73,6 +76,7 @@ enum MotorcycleProfile: String, CaseIterable {
         case .cfmoto450MT: return (800, 384)
         case .cfmoto450NK, .cfmoto675NK: return (800, 400)
         case .cfmoto800NKAdvanced: return (720, 712)
+        case .cfmoto800NK: return (800, 480)
         default: return nil
         }
     }
@@ -85,7 +89,7 @@ enum MotorcycleProfile: String, CaseIterable {
     func motoplaySourceCanvas(ssid: String, defaults: UserDefaults = .standard) -> (width: Int, height: Int)? {
         guard let initial = motoplayInitialCanvas, let key = motoplaySettingsKey(ssid: ssid),
               !ssid.isEmpty, let size = defaults.array(forKey: "motoplayCanvas." + key) as? [Int],
-              size.count == 2, Self.isValidMotoplayCanvas(width: size[0], height: size[1]) else {
+              size.count == 2, isValidMotoplayCanvas(width: size[0], height: size[1]) else {
             return motoplayInitialCanvas
         }
         // Avoid replacing a safe fallback with a nearly identical macroblock-aligned size.
@@ -95,12 +99,16 @@ enum MotorcycleProfile: String, CaseIterable {
 
     func rememberMotoplayCanvas(width: Int, height: Int, ssid: String, defaults: UserDefaults = .standard) {
         guard !ssid.isEmpty, let key = motoplaySettingsKey(ssid: ssid),
-              Self.isValidMotoplayCanvas(width: width, height: height) else { return }
+              isValidMotoplayCanvas(width: width, height: height) else { return }
         defaults.set([width, height], forKey: "motoplayCanvas." + key)
     }
 
-    private static func isValidMotoplayCanvas(width: Int, height: Int) -> Bool {
-        (320...1920).contains(width) && (320...1920).contains(height) && width.isMultiple(of: 2) && height.isMultiple(of: 2)
+    private func isValidMotoplayCanvas(width: Int, height: Int) -> Bool {
+        if self == .cfmoto800NK {
+            return (240...1920).contains(width) && (240...1920).contains(height) &&
+                width * height <= 1920 * 1080 && width.isMultiple(of: 16) && height.isMultiple(of: 16)
+        }
+        return (320...1920).contains(width) && (320...1920).contains(height) && width.isMultiple(of: 2) && height.isMultiple(of: 2)
     }
 
     var width: Int {
@@ -177,6 +185,9 @@ enum MotorcycleProfile: String, CaseIterable {
         if self == .wuyangNWF150 { return CWL("打开智能扶手版仪表互联页面，加入仪表 Wi-Fi，结束原厂 App 投屏，再启动 CarPlay。此档使用 600×726 竖屏画布。") }
         if self == .storr500 { return CWL("加入仪表 Wi-Fi，打开仪表投屏页面后启动 CarPlay。480×638 面板按 480×624 竖屏输出。") }
         if self == .vogeDS625X { return CWL("退出咕咕行投屏，打开仪表的手机互联页面，连接仪表 Wi-Fi 后启动 CarPlay。支持仪表对时，输出尺寸由仪表协商。") }
+        if self == .cfmoto800NK {
+            return CWL("适用于标准版 5 寸非触摸仪表。停车后打开仪表的「手机互联」，让 iPhone 加入仪表 Wi-Fi，退出官方春风 App，再启动 CarPlay。用 iPhone 操作，声音走手机或头盔蓝牙。")
+        }
         if motoplayInitialCanvas != nil {
             return CWL("停车后打开仪表的 MotoPlay 手机互联页面，让 iPhone 加入仪表提供的 Wi-Fi，结束官方 App 的投屏，再启动 CarPlay。使用 iPhone 操作，声音走 iPhone 或蓝牙。仅测试仪表热点版本，仪表触控和车把键仍待验证。")
         }
@@ -242,6 +253,10 @@ enum MotorcycleProfile: String, CaseIterable {
         return profile.pxcVariant == .easyConnLegacy ? nil : profile
     }
     var pxcProfile: CfmotoProfile {
+        if self == .cfmoto800NK {
+            return .init(width: width, height: height, fps: 30, bitrate: 3_500_000,
+                         label: title, discoversEasyConn: true, pxcVariant: .cfmoto800NK)
+        }
         if motoplayInitialCanvas != nil {
             return .init(width: width, height: height, fps: 30, bitrate: 6_000_000,
                          label: title, discoversEasyConn: true, pxcVariant: .easyConnLegacy,
