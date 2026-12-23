@@ -112,6 +112,9 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
     public static StreamProfile zxmoto500rrProfile() {
         return new StreamProfile(800,400,30,4000000,0,Scale.FIT,Codec.H264,80,Transport.ZXMOTO_500RR_TCP);
     }
+    public static StreamProfile symCruisym250() {
+        return new StreamProfile(800,352,10,1500000,0,Scale.STRETCH,Codec.JPEG,90,Transport.YUNMO_TCP);
+    }
     public static StreamProfile zxmoto820r() {
         return new StreamProfile(1600,736,30,4000000,0,Scale.FIT,Codec.H264,80,Transport.ZXMOTO_820R_TCP);
     }

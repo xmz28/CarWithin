@@ -60,6 +60,7 @@ Park first and exit the manufacturer's projection app. These experimental profil
 - **Voge DS625X (2026)** uses the dashboard hotspot. Exit the original projection app and check the gateway, which defaults to `192.168.13.1`. The Kove 625X has a separate profile.
 - **QJMotor Xiao 600 (2024)** starts at 800×480. Open the dashboard connection screen and scan for `qj-5G-XXXX`. Verify the name and MAC address before selecting it.
 - **Haojue UFR150 VVL, QJMotor 600RS Competition and Kove 800X Touring (2023)** support manual P2P selection and a dashboard hotspot with an explicitly entered gateway. Each profile saves its own gateway.
+- **SYM Cruisym 250 (2026, 7-inch)** join the instrument Wi-Fi (e.g. `SmartWF-…`), use the current hotspot (AP) in connection settings, then start on-device CarLife. Reuses Yunmo JPEG (on-vehicle `800×352`).
 
 ### Adaptive canvas in Android 1.2.0
 
