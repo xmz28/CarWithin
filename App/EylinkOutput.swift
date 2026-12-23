@@ -246,9 +246,11 @@ final class EylinkOutput {
             self.onState = onState
             self.onLog = onLog
             self.requestKeyframe = requestKeyframe
-            let bounds = UIScreen.main.nativeBounds
-            let screenWidth = Int(bounds.width)
-            let screenHeight = Int(bounds.height)
+            // iPhone Duo：改用窗口场景的屏幕像素尺寸。UIScreen.main 自 iOS 26 起已废弃，
+            // 在双屏设备上指向哪个屏幕没有确定含义；取不到窗口场景时走下方 profile 默认值。
+            let bounds = DuoAdaptation.activeScreenNativeSize()
+            let screenWidth = Int(bounds?.width ?? 0)
+            let screenHeight = Int(bounds?.height ?? 0)
             if screenWidth >= 160, screenHeight >= 160 {
                 let request = EylinkProfile.mirrorRequest(width: screenWidth, height: screenHeight)
                 requestWidth = request.width
