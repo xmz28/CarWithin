@@ -26,6 +26,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
     SHOUQU_FIVE_JPEG("首驱 5 寸 JPEG（实验）", StreamProfile.shouqu5Jpeg()),
     SHOUQU_62("首驱 6.2 寸（实验）", StreamProfile.shouquSq(1024,512)),
     KOVE_625X("凯越 625X（实验）", StreamProfile.kove625x()),
+    SYM_HUSKY150_2026("三阳 哈士奇150 26款", StreamProfile.symHusky150_2026()),
     KOVE_450RR_MAN_ISLAND_1("凯越 450RR 曼岛一代（亿连仪表）", StreamProfile.kove450RREasyConn()),
     KOVE_450R_2024("凯越 450R 24 款（亿连仪表）", StreamProfile.kove450RREasyConn()),
     KOVE_450RR_MAN_ISLAND_2("凯越 450RR 曼岛Ⅱ H.264（实验）", StreamProfile.kove450RR()),
@@ -134,7 +135,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         SHOUQU_FIVE -> DeviceCatalog.shouquCandidate(name) ||
             name?.matches(Regex("(?i)(?:DIRECT-)?SQ_[0-9A-F]{4,16}")) == true
         SHOUQU_43, SHOUQU_FIVE_JPEG, SHOUQU_62 -> DeviceCatalog.shouquCandidate(name)
-        KOVE_625X, KOVE_450R, KOVE_450_RALLY, KOVE_800X, KOVE_450RR_MAN_ISLAND_2, KOVE_800X_HARD, MORINI_XCAPE_1200 -> !name.isNullOrBlank()
+        KOVE_625X, SYM_HUSKY150_2026, KOVE_450R, KOVE_450_RALLY, KOVE_800X, KOVE_450RR_MAN_ISLAND_2, KOVE_800X_HARD, MORINI_XCAPE_1200 -> !name.isNullOrBlank()
         HONDA_NWF150 -> name?.matches(Regex("(?i)NWF150-[A-Za-z0-9]{6}")) == true
         HONDA_NS150LA, HONDA_NS150GX -> name?.startsWith("DIRECT-go-SDH-", ignoreCase = true) == true
         HONDA_NS125LA -> name?.startsWith("DIRECT-LA-", ignoreCase = true) == true

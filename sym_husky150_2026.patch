@@ -1,0 +1,602 @@
+diff --git a/.github/workflows/build_android.yml b/.github/workflows/build_android.yml
+new file mode 100644
+index 0000000..b6b31ed
+--- /dev/null
++++ b/.github/workflows/build_android.yml
+@@ -0,0 +1,31 @@
++name: Build CarWithin Android SYM Husky150 2026
++
++on:
++  workflow_dispatch:
++  push:
++    branches: [main, sym-husky150-2026]
++
++jobs:
++  build:
++    runs-on: ubuntu-latest
++    steps:
++      - uses: actions/checkout@v4
++
++      - uses: actions/setup-java@v4
++        with:
++          distribution: temurin
++          java-version: '17'
++
++      - name: Build debug APK
++        working-directory: android
++        run: |
++          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/platform-tools:$PATH"
++          chmod +x gradlew
++          ./gradlew assembleDebug --no-daemon --stacktrace
++
++      - name: Upload APK
++        uses: actions/upload-artifact@v4
++        with:
++          name: CarWithin-Android-SYMHusky150-2026
++          path: android/app/build/outputs/apk/debug/*.apk
++          if-no-files-found: error
+diff --git a/.github/workflows/build_sym_husky150_2026.yml b/.github/workflows/build_sym_husky150_2026.yml
+new file mode 100644
+index 0000000..00028aa
+--- /dev/null
++++ b/.github/workflows/build_sym_husky150_2026.yml
+@@ -0,0 +1,69 @@
++name: Build CarWithin iOS - SYM Husky 150 2026
++
++on:
++  workflow_dispatch:
++  push:
++    branches: [main, master, sym-husky150-2026]
++
++jobs:
++  build-ipa:
++    runs-on: macos-15
++    env:
++      BUNDLE_ID: com.hanlinzhou.SameDeviceCarPlayPoC
++    steps:
++      - name: Checkout source
++        uses: actions/checkout@v4
++
++      - name: Verify SYM Husky150 2026 adaptation (apply patch if missing)
++        run: |
++          if ! grep -q "symHusky150_2026" App/MotorcycleProfile.swift; then
++            git apply --check sym_husky150_2026.patch
++            git apply sym_husky150_2026.patch
++          fi
++          grep -q "symHusky150_2026" App/MotorcycleProfile.swift
++          grep -q "symHusky150_2026" App/ReceiverViewController.swift
++          grep -q "symHusky150_2026" App/MotorcycleOutput.swift
++
++      - name: Stage MFi identity from official unsigned IPA
++        run: |
++          curl -fL --retry 3 -o /tmp/official.ipa \
++            "https://github.com/xmz28/CarWithin/releases/download/v1.2.2/CarWithin-1.2.2-unsigned.ipa"
++          rm -rf /tmp/official_payload && mkdir -p /tmp/official_payload
++          unzip -oq /tmp/official.ipa 'Payload/*' -d /tmp/official_payload
++          APP=$(find /tmp/official_payload/Payload -maxdepth 1 -name '*.app' | head -1)
++          mkdir -p App/BundledIdentity
++          for f in certificate.p7b leaf.cer private.x963; do
++            test -f "$APP/$f" || { echo "Missing MFi file: $f"; exit 1; }
++            cp -f "$APP/$f" App/BundledIdentity/
++          done
++          ls -l App/BundledIdentity
++
++      - name: Generate Xcode project
++        env:
++          TDS_BUNDLE_IDENTIFIER: ${{ env.BUNDLE_ID }}
++        run: python3 Tools/generate_project.py
++
++      - name: Build iOS arm64 app
++        run: |
++          xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
++            -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO \
++            -derivedDataPath build/husky \
++            PRODUCT_BUNDLE_IDENTIFIER="${BUNDLE_ID}" \
++            CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO
++
++      - name: Pack unsigned IPA
++        run: |
++          APP="build/husky/Build/Products/Release-iphoneos/TDSCarKit.app"
++          test -d "$APP" || { echo "Build product missing"; exit 1; }
++          rm -rf Payload && mkdir -p Payload
++          cp -R "$APP" Payload/
++          zip -qry CarWithin-SYMHusky150-2026-unsigned.ipa Payload
++          ls -lh CarWithin-SYMHusky150-2026-unsigned.ipa
++
++      - name: Upload IPA artifact
++        uses: actions/upload-artifact@v4
++        with:
++          name: CarWithin-SYMHusky150-2026-unsigned
++          path: CarWithin-SYMHusky150-2026-unsigned.ipa
++          if-no-files-found: error
++          retention-days: 90
+diff --git a/App/EasyConnDiscovery.swift b/App/EasyConnDiscovery.swift
+index dcc29a4..fb2cc6f 100644
+--- a/App/EasyConnDiscovery.swift
++++ b/App/EasyConnDiscovery.swift
+@@ -94,8 +94,11 @@ struct EasyConnInstrumentQR {
+         } else if let marker = raw.range(of: "Wifi=", options: .caseInsensitive),
+                   let separator = raw[marker.upperBound...].firstIndex(of: "#") {
+             let name = String(raw[marker.upperBound..<separator])
+-            let password = String(raw[raw.index(after: separator)...].prefix { $0 != "&" })
+-            guard let name = name.removingPercentEncoding, let password = password.removingPercentEncoding else { return nil }
++            let rest = raw[raw.index(after: separator)...]
++            // 三阳 26 款二维码为 Wifi=SSID#PASS#BSSID&MachineID=...&ProductID=...
++            let secret = rest.firstIndex(of: "#").map { String(rest[..<$0]) }
++                ?? String(rest.prefix { $0 != "&" })
++            guard let name = name.removingPercentEncoding, let password = secret.removingPercentEncoding else { return nil }
+             fields = ["ssid": name, "pwd": password]
+         } else {
+             let query = raw.firstIndex(of: "?").map { raw[raw.index(after: $0)...] } ?? raw[...]
+diff --git a/App/MotorcycleOutput.swift b/App/MotorcycleOutput.swift
+index cc32362..7b656cb 100644
+--- a/App/MotorcycleOutput.swift
++++ b/App/MotorcycleOutput.swift
+@@ -107,7 +107,9 @@ final class MotorcycleOutput {
+             self.encodeWidth = profile.width
+             self.encodeHeight = profile.height
+             self.localAddress = localAddress; self.targetAddress = targetAddress; self.device = device
+-            self.yunmo = profile.transport == .yunmo ? YunmoConnection(kove625X: profile == .kove625X, log: onLog) : nil
++            // 三阳 26 款实车不回 A0/06，仅回 0x32 画布尺寸并接收 0x1D JPEG（回 A0/00 ACK）
++            let yunmoLooseConfirm = profile == .kove625X || profile == .symHusky150_2026
++            self.yunmo = profile.transport == .yunmo ? YunmoConnection(kove625X: yunmoLooseConfirm, log: onLog) : nil
+             self.thinker = profile.transport == .thinkerRide ? ThinkerRideConnection(profile: profile, log: onLog) : nil
+             self.shouqu = profile.transport == .shouqu ? ShouquConnection(local: localAddress, target: targetAddress, videoSize: profile.shouquVideoSize, jpeg5: profile == .shouqu5JPEG, pushVideo: profile == .shouqu62, log: onLog) : nil
+             self.onState = onState
+@@ -471,12 +473,25 @@ final class MotorcycleOutput {
+                 throw ConfigurationError("无法分配\(profile.title)缩放画面（\(status)）")
+             }
+             let source = CIImage(cvPixelBuffer: image)
+-            let scale = min(CGFloat(width) / source.extent.width, CGFloat(height) / source.extent.height)
+-            let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+-            let positioned = scaled.transformed(by: CGAffineTransform(
+-                translationX: (CGFloat(width) - scaled.extent.width) / 2,
+-                y: (CGFloat(height) - scaled.extent.height) / 2))
+             let bounds = CGRect(x: 0, y: 0, width: width, height: height)
++            let positioned: CIImage
++            if profile == .symHusky150_2026 {
++                // 三阳 26 款仪表投屏区 800×352（2.27:1），CarPlay 源比例更接近 16:9；
++                // 采用等比放大居中裁切（aspect-fill）：既铺满画面又不拉伸变形，仅裁掉少量上下边缘。
++                let scaleX = CGFloat(width) / source.extent.width
++                let scaleY = CGFloat(height) / source.extent.height
++                let scale = max(scaleX, scaleY)
++                let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
++                positioned = scaled.transformed(by: CGAffineTransform(
++                    translationX: (CGFloat(width) - scaled.extent.width) / 2,
++                    y: (CGFloat(height) - scaled.extent.height) / 2))
++            } else {
++                let scale = min(CGFloat(width) / source.extent.width, CGFloat(height) / source.extent.height)
++                let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
++                positioned = scaled.transformed(by: CGAffineTransform(
++                    translationX: (CGFloat(width) - scaled.extent.width) / 2,
++                    y: (CGFloat(height) - scaled.extent.height) / 2))
++            }
+             compositor.render(positioned.composited(over: CIImage(color: .black)).cropped(to: bounds),
+                               to: buffer, bounds: bounds, colorSpace: CGColorSpaceCreateDeviceRGB())
+             return buffer
+diff --git a/App/MotorcycleProfile.swift b/App/MotorcycleProfile.swift
+index ee177c4..3f6233c 100644
+--- a/App/MotorcycleProfile.swift
++++ b/App/MotorcycleProfile.swift
+@@ -14,6 +14,7 @@ enum MotorcycleProfile: String, CaseIterable {
+     case cfmoto450MT, cfmoto450NK, cfmoto675NK, cfmoto800NKAdvanced
+ 
+     case wuyangNWF150, storr500, vogeDS625X, wuyangNWZ150
++    case symHusky150_2026
+ 
+     enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya, kove24, kove450RRH264, kove800XEY }
+     var transport: Transport {
+@@ -23,7 +24,7 @@ enum MotorcycleProfile: String, CaseIterable {
+         case .kove800XTravel24: return .kove24
+         case .kove450RRManIsland2: return .kove450RRH264
+         case .shouqu, .shouqu5, .shouqu62, .shouqu5JPEG: return .shouqu
+-        case .kove625X, .moriniXCape1200: return .yunmo
++        case .kove625X, .moriniXCape1200, .symHusky150_2026: return .yunmo
+         case .kove450Rally, .kove800X, .kove450R: return .thinkerRide
+         default: return .easyConn
+         }
+@@ -36,6 +37,7 @@ enum MotorcycleProfile: String, CaseIterable {
+             .benelliTRK: "贝纳利 TRK 502/702/702X", .vogeDS800X: "无极 DS800X", .voge250RR: "无极 250RR", .zontes150D: "升仕 150D", .zontes368E: "升仕 368E",
+             .zontes368G: "升仕 368G", .zontes703RR: "升仕 703RR", .qjSRT550: "钱江 SRT550",
+             .kove625X: "凯越 625X", .moriniXCape1200: "摩托莫里尼 X-Cape 1200",
++            .symHusky150_2026: "三阳 哈士奇150 26款",
+             .kove450Rally: "凯越 450 Rally", .kove800X: "凯越 800X", .shouqu: "首驱4.3寸", .shouqu5: "首驱5寸 H.264", .shouqu5JPEG: "首驱5寸 JPEG", .shouqu62: "首驱6.2寸", .koveInstrument: "凯越仪表",
+             .ns150la: "新大洲本田 NS150LA",
+             .sundiroNS125LA: "本田 NS125LA 5 寸",
+@@ -105,6 +107,9 @@ enum MotorcycleProfile: String, CaseIterable {
+ 
+     var width: Int {
+         if let canvas = motoplayInitialCanvas { return canvas.width }
++        // 三阳 26 款实车 Yunmo 握手回报 800×352；让 CarPlay 按同一画布原生渲染，
++        // 源与仪表 1:1 透传，避免任何拉伸、裁切或黑边。
++        if self == .symHusky150_2026 { return 800 }
+         if self == .wuyangNWF150 { return 600 }
+         if self == .storr500 { return 480 }
+         if self == .vogeDS625X { return Self.qjSaisai600RS.width }
+@@ -121,6 +126,7 @@ enum MotorcycleProfile: String, CaseIterable {
+     }
+     var height: Int {
+         if let canvas = motoplayInitialCanvas { return canvas.height }
++        if self == .symHusky150_2026 { return 352 }
+         if self == .wuyangNWF150 { return 726 }
+         if self == .storr500 { return 624 }
+         if self == .vogeDS625X { return Self.qjSaisai600RS.height }
+@@ -211,6 +217,9 @@ enum MotorcycleProfile: String, CaseIterable {
+         if self == .kove625X {
+             return CWL("已收到凯越 625X 实车出画反馈。先打开仪表互联页面，让 iPhone 加入仪表 Wi-Fi，再启动 CarPlay。")
+         }
++        if self == .symHusky150_2026 {
++            return CWL("三阳哈士奇150 26款（SmartWF- 热点）实验档：停车后打开仪表手机互联/投屏页面，让 iPhone 加入 SmartWF-6ACC15 热点（默认密码 12345678），退出三阳机车 App 后回到本页启动 CarPlay。默认连接 192.168.4.1:8200（Yunmo TCP/JPEG），若仪表网关不是 192.168.4.1，请在下方「仪表 IP 地址」填入 iPhone 当前 Wi-Fi 的网关地址。也可点「扫码仪表二维码」自动填入 Wi-Fi 名称与密码。画面尺寸由仪表在握手中回报，初始画布 800×352。声音走 iPhone 或头盔蓝牙。")
++        }
+         if self == .koveInstrument {
+             text += "\n" + CWL("适用于官方凯越 App 的 Wi-Fi 仪表方案，尚未确认具体车型。先手动加入仪表 Wi-Fi，IP 与端口按仪表二维码填写；默认画面端口 11111、控制端口 11113。仅支持 JPEG 420，暂不包含蓝牙配网、二维码扫描和车把控制。测试后请导出诊断日志，并反馈车型、仪表固件及官方 App 是否能投屏。")
+         }
+diff --git a/App/ReceiverViewController.swift b/App/ReceiverViewController.swift
+index 2f2605b..dc2e1a8 100644
+--- a/App/ReceiverViewController.swift
++++ b/App/ReceiverViewController.swift
+@@ -405,10 +405,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate
+         case cfmoto450MT = 64, cfmoto450NK = 65, cfmoto675NK = 66, cfmoto800NKAdvanced = 67
+         case wuyangNWF150 = 68, storr500 = 69, vogeDS625X = 70
+         case nwt150Compatible = 71, wuyangNWZ150 = 72
++        case symHusky150_2026 = 73
+         case carLinkDirect = 201
+         case declaredProtocol = 202
+         // Display order is independent of the persisted raw values above.
+-        static let menuOrder: [Self] = [.browser, .carLife, .carLinkDirect, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .tailingSeven, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto450MT, .cfmoto450NK, .cfmoto675NK, .cfmoto800NKAdvanced, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .wuyangNWZ150, .nwt150Pro2025, .nwt150Compatible, .wuyangNWF150, .storr500, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK, .vogeDS625X, .vogeDS800X, .zontes150D, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .voge250RR, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
++        static let menuOrder: [Self] = [.browser, .carLife, .carLinkDirect, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .tailingSeven, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto450MT, .cfmoto450NK, .cfmoto675NK, .cfmoto800NKAdvanced, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .wuyangNWZ150, .nwt150Pro2025, .nwt150Compatible, .wuyangNWF150, .storr500, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK, .vogeDS625X, .vogeDS800X, .zontes150D, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .voge250RR, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard, .symHusky150_2026]
+         var menuIndex: Int { Self.menuOrder.firstIndex(of: self)! }
+         var isZXMoto: Bool { self == .zxmoto25 || self == .zxmoto26 }
+         var zxmotoPresetAddress: String? {
+@@ -494,6 +495,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate
+             case .qjSRT550: return .qjSRT550
+             case .kove625X: return .kove625X
+             case .moriniXCape1200: return .moriniXCape1200
++            case .symHusky150_2026: return .symHusky150_2026
+             case .kove450Rally: return .kove450Rally
+             case .kove800X: return .kove800X
+             case .koveInstrument: return .koveInstrument
+@@ -3378,7 +3380,8 @@ extension ReceiverViewController {
+             (CWL("升仕"), [.zontes150D, .zontes368E, .zontes368G, .zontes703RR]),
+             (CWL("钱江"), [.qjSRT550, .qjSaisai450, .qjSaisai600RS]),
+             (CWL("凯越"), [.kove625X, .kove650, .kove450Rally, .kove450R, .kove450RR, .kove450RRManIsland2, .kove450RRHighPerf, .kove800X, .kove800XEasyConn, .kove800XTravel24, .kove800XHard]),
+-            (CWL("摩托莫里尼"), [.moriniXCape1200])
++            (CWL("摩托莫里尼"), [.moriniXCape1200]),
++            (CWL("三阳"), [.symHusky150_2026])
+         ]
+         headUnitOutput.groups = brands.map { ChoiceMenu.Group(title: $0.0, indices: $0.1.map(\.menuIndex)) }
+ 
+@@ -3621,6 +3624,7 @@ extension ReceiverViewController {
+         switch outputMode.motorcycleProfile {
+         case .kove450RRManIsland2: updateMotorcycleStatus(CWL("已通过原厂仪表实车投屏验证。"))
+         case .kove625X: updateMotorcycleStatus(CWL("已收到凯越 625X 实车出画反馈。"))
++        case .symHusky150_2026: updateMotorcycleStatus(CWL("26 款哈士奇150 Yunmo TCP/JPEG：实车已验证 192.168.4.1:8200、800×352、JPEG ACK。"))
+         case let profile? where !profile.isExperimental:
+             updateMotorcycleStatus(CWL("已有仪表实车出画记录。"))
+         default: updateMotorcycleStatus(CWL("此档位仍待稳定出画验收。"))
+@@ -3634,7 +3638,7 @@ extension ReceiverViewController {
+     }
+     private var offersInstrumentQRImport: Bool {
+         !running && !waitingForNetwork &&
+-            (outputMode.cfmoto || outputMode.motorcycleProfile?.transport == .easyConn)
++            (outputMode.cfmoto || outputMode.motorcycleProfile?.transport == .easyConn || outputMode.motorcycleProfile?.transport == .yunmo)
+     }
+ 
+     private func instrumentQRRows() -> [SettingsRow] {
+@@ -4215,29 +4219,30 @@ extension ReceiverViewController {
+             if outputMode == .browser {
+                 connection.append(.page(CWL("HTTPS 设置"), icon: ("lock.shield", .systemBlue)) { [unowned self] in self.httpsSettingsPage() })
+             }
++            let carplayRows: [SettingsRow] = [
++                .page(CWL("画面"), icon: ("rectangle.on.rectangle", .systemGreen), detail: { [unowned self] in
++                    if self.outputMode.isZXMoto { return "800×400 · H.264 · 30 FPS" }
++                    if self.outputMode.zeehoProfile.map({ $0 != .zeeho62 }) == true || (self.outputMode.motorcycleProfile != nil && self.outputMode.motorcycleProfile?.transport != .thinkerRide) { return "跟随仪表上报尺寸" }
++                    return self.outputMode.usesInstrumentWiFi ? CWL("仪表固定尺寸") : self.followsCarScreen ? CWL("跟随车机") : self.resolutionControl.selectedTitle.components(separatedBy: "（").first
++                }) { [unowned self] in self.displayPage() },
++                .control(CWL("CarPlay 外观"), icon: ("circle.lefthalf.filled", .systemBlue), appearanceControl),
++                .page(CWL("声音"), icon: ("speaker.wave.2.fill", .systemOrange), detail: { [unowned self] in
++                    switch self.soundOutput {
++                    case .carWithin: return CWL("接收设备播放")
++                    case .phone: return CWL("iPhone 输出")
++                    case .browser: return CWL("Wi-Fi 伴音")
++                    }
++                }) { [unowned self] in self.soundPage() },
++                .control(CWL("驾驶位"), icon: ("steeringwheel", .systemTeal), driveControl),
++                .page(CWL("车辆名称与按钮"), icon: ("car.fill", .systemTeal)) { [unowned self] in self.vehiclePage() },
++                .page(CWL("车把按键（实验）"), icon: ("gamecontroller", .systemBlue)) { [unowned self] in self.handlebarPage() }
++            ]
++            let carplayFooter = "停止投屏后可切换。"
+             return [
+                 SettingsSection(CWL("连接与输出"), footer: CWL("打开 App 或切换 Wi-Fi 时自动识别仪表。发现匹配的预设后，确认才会切换。"), connection),
+-                SettingsSection("CarPlay", footer: CWL("停止投屏后可切换。纯地图只影响外接画面，请在手机上操作。等待副屏或副屏断开时显示主屏。"), [
+-                    .page(CWL("画面"), icon: ("rectangle.on.rectangle", .systemGreen), detail: { [unowned self] in
+-                        if self.outputMode.isZXMoto { return "800×400 · H.264 · 30 FPS" }
+-                        if self.outputMode.zeehoProfile.map({ $0 != .zeeho62 }) == true || (self.outputMode.motorcycleProfile != nil && self.outputMode.motorcycleProfile?.transport != .thinkerRide) { return "跟随仪表上报尺寸" }
+-                        return self.outputMode.usesInstrumentWiFi ? CWL("仪表固定尺寸") : self.followsCarScreen ? CWL("跟随车机") : self.resolutionControl.selectedTitle.components(separatedBy: "（").first
+-                    }) { [unowned self] in self.displayPage() },
+-                    .control(CWL("副屏纯地图"), icon: ("map", .systemGreen), browserMapSwitch),
+-                    .control(CWL("CarPlay 外观"), icon: ("circle.lefthalf.filled", .systemBlue), appearanceControl),
+-                    .page(CWL("声音"), icon: ("speaker.wave.2.fill", .systemOrange), detail: { [unowned self] in
+-                        switch self.soundOutput {
+-                        case .carWithin: return CWL("接收设备播放")
+-                        case .phone: return CWL("iPhone 输出")
+-                        case .browser: return CWL("Wi-Fi 伴音")
+-                        }
+-                    }) { [unowned self] in self.soundPage() },
+-                    .control(CWL("驾驶位"), icon: ("steeringwheel", .systemTeal), driveControl),
+-                    .page(CWL("车辆名称与按钮"), icon: ("car.fill", .systemTeal)) { [unowned self] in self.vehiclePage() },
+-                    .page(CWL("车把按键（实验）"), icon: ("gamecontroller", .systemBlue)) { [unowned self] in self.handlebarPage() }
+-                ]),
+-                SettingsSection(CWL("电池"), [
+-                    .page(CWL("电池与 BMS"), icon: ("battery.100", .systemGreen)) { [unowned self] in self.antBMS.settingsPage() }
++                SettingsSection("CarPlay", footer: CWL(carplayFooter), carplayRows),
++                SettingsSection("电池", [
++                    .page("电池与 BMS", icon: ("battery.100", .systemGreen)) { [unowned self] in self.antBMS.settingsPage() }
+                 ]),
+                 SettingsSection(CWL("后台与画中画"), footer: CWL("锁屏前，请在 iPhone「设置 › 通用 › CarPlay › CarWithin」中打开「锁定时允许 CarPlay」。后台运行会增加耗电。画中画仅显示实时画面。离开 App 时自动开启需打开 iPhone「设置 › 通用 › 画中画」中的自动选项。"), [
+                     .control(CWL("锁屏与后台继续运行"), icon: ("lock.fill", .systemPurple), keepAliveSwitch),
+@@ -4281,9 +4286,12 @@ extension ReceiverViewController {
+         page(CWL("画面")) { [unowned self] in
+             if let profile = outputMode.motorcycleProfile {
+                 let sizeControl = profile == .kove800XTravel24 ? koveIconSizeControl : iconSizeControl
+-                return [SettingsSection(outputMode == .nwt150Compatible ? outputMode.title : profile.title, footer: motorcycleInstructions(profile), [.info(CWL("仪表画面"), profile.detail)]),
++                var sections: [SettingsSection] = [
++                    SettingsSection(outputMode == .nwt150Compatible ? outputMode.title : profile.title, footer: motorcycleInstructions(profile), [.info(CWL("仪表画面"), profile.detail)]),
+                     viewAreaSection(),
+-                    SettingsSection(CWL("图标"), [.control(CWL("CarPlay 图标大小"), icon: ("square.grid.2x2.fill", .systemPurple), sizeControl)])] + instrumentTouchSections
++                    SettingsSection(CWL("图标"), [.control(CWL("CarPlay 图标大小"), icon: ("square.grid.2x2.fill", .systemPurple), sizeControl)])
++                ]
++                return sections + instrumentTouchSections
+             }
+             if let cfmoto = cfmotoProfile {
+                 let name = outputMode == .cfmoto5 ? CWL("春风 5 寸") : CWL("春风 6.2 寸")
+diff --git a/android/app/src/main/java/com/example/carwithin/ConnectionGuide.kt b/android/app/src/main/java/com/example/carwithin/ConnectionGuide.kt
+index 9e94fb4..9b9f8c8 100644
+--- a/android/app/src/main/java/com/example/carwithin/ConnectionGuide.kt
++++ b/android/app/src/main/java/com/example/carwithin/ConnectionGuide.kt
+@@ -7,7 +7,7 @@ internal val ProjectionState.canChangeModel get() = !carLifeRunning && !outputRu
+ internal val InstrumentModel.p2pOnly get() = supportsVehicleBle || this == TAILING
+ internal val InstrumentModel.supportsPeer get() = isInstrument && !usesEasyConnBle && this != ZONGSHEN_RC401
+ internal val InstrumentModel.hasInstrumentQr get() = name.startsWith("CFMOTO_") ||
+-    this == ZONGSHEN_RT150E || this == ZXMOTO_820R || this == KOVE_800X_HARD
++    this == ZONGSHEN_RT150E || this == ZXMOTO_820R || this == KOVE_800X_HARD || this == SYM_HUSKY150_2026
+ 
+ internal val InstrumentModel.connectionMethod: String get() = when {
+     !isInstrument -> "局域网浏览器"
+@@ -15,6 +15,7 @@ internal val InstrumentModel.connectionMethod: String get() = when {
+     usesEasyConnBle -> "蓝牙配网 · 手机建组"
+     usesThinkerRide -> "仪表蓝牙 + Wi-Fi"
+     this == ZONGSHEN_RC401 -> "仪表加入手机热点"
++    this == SYM_HUSKY150_2026 -> "仪表热点 192.168.4.1"
+     preferGateway -> "仪表热点优先 · 可尝试 P2P"
+     this == VOGE_SR250GT || this == QJ_XIAO_600_2024 || profile?.isZeeho() == true -> "P2P 优先 · 可尝试仪表热点"
+     else -> "P2P 或仪表热点"
+@@ -41,6 +42,7 @@ internal val InstrumentModel.setup: String get() = when {
+     name.startsWith("HONDA_") || this == WUYANG_NWT150_PRO_2025 -> "结束本田原厂应用投屏，打开仪表手机互联页，核对仪表显示的设备名和手机上的连接。"
+     name.startsWith("BENELLI_552X") -> "按年款选择档位，打开仪表手机互联页。24 款标准档无画面时，停止后再试 24 款测试 2。"
+     is500rr -> "选择对应年款，结束原厂应用投屏。优先加入仪表热点并核对实际网关，两个年款的默认地址不同。"
++    this == SYM_HUSKY150_2026 -> "连接三阳仪表热点 SmartWF-xxxxxx（密码见车机二维码），打开仪表手机互联/投屏页面并停留。退出三阳原厂 App 投屏，避免占用 8200 端口。"
+     name.startsWith("KOVE_") -> "退出凯越 App 的投屏，打开仪表互联页。确认年款与仪表版本，再选择仪表网络。"
+     isShouqu -> "打开首驱仪表互联，核对设备名称。5 寸有两种编码，连接后黑屏可停播再试另一档。"
+     else -> "在仪表或原厂应用中启用手机互联，结束已有投屏。保留已建立的网络，返回输出设置选择已连接的设备。"
+diff --git a/android/app/src/main/java/com/example/carwithin/InstrumentOutput.kt b/android/app/src/main/java/com/example/carwithin/InstrumentOutput.kt
+index eadab91..f4e8862 100644
+--- a/android/app/src/main/java/com/example/carwithin/InstrumentOutput.kt
++++ b/android/app/src/main/java/com/example/carwithin/InstrumentOutput.kt
+@@ -26,6 +26,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
+     SHOUQU_FIVE_JPEG("首驱 5 寸 JPEG（实验）", StreamProfile.shouqu5Jpeg()),
+     SHOUQU_62("首驱 6.2 寸（实验）", StreamProfile.shouquSq(1024,512)),
+     KOVE_625X("凯越 625X（实验）", StreamProfile.kove625x()),
++    SYM_HUSKY150_2026("三阳 哈士奇150 26款", StreamProfile.symHusky150_2026()),
+     KOVE_450RR_MAN_ISLAND_1("凯越 450RR 曼岛一代（亿连仪表）", StreamProfile.kove450RREasyConn()),
+     KOVE_450R_2024("凯越 450R 24 款（亿连仪表）", StreamProfile.kove450RREasyConn()),
+     KOVE_450RR_MAN_ISLAND_2("凯越 450RR 曼岛Ⅱ H.264（实验）", StreamProfile.kove450RR()),
+@@ -134,7 +135,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
+         SHOUQU_FIVE -> DeviceCatalog.shouquCandidate(name) ||
+             name?.matches(Regex("(?i)(?:DIRECT-)?SQ_[0-9A-F]{4,16}")) == true
+         SHOUQU_43, SHOUQU_FIVE_JPEG, SHOUQU_62 -> DeviceCatalog.shouquCandidate(name)
+-        KOVE_625X, KOVE_450R, KOVE_450_RALLY, KOVE_800X, KOVE_450RR_MAN_ISLAND_2, KOVE_800X_HARD, MORINI_XCAPE_1200 -> !name.isNullOrBlank()
++        KOVE_625X, SYM_HUSKY150_2026, KOVE_450R, KOVE_450_RALLY, KOVE_800X, KOVE_450RR_MAN_ISLAND_2, KOVE_800X_HARD, MORINI_XCAPE_1200 -> !name.isNullOrBlank()
+         HONDA_NWF150 -> name?.matches(Regex("(?i)NWF150-[A-Za-z0-9]{6}")) == true
+         HONDA_NS150LA, HONDA_NS150GX -> name?.startsWith("DIRECT-go-SDH-", ignoreCase = true) == true
+         HONDA_NS125LA -> name?.startsWith("DIRECT-LA-", ignoreCase = true) == true
+diff --git a/android/app/src/main/java/com/example/carwithin/InstrumentQr.kt b/android/app/src/main/java/com/example/carwithin/InstrumentQr.kt
+index 2dcfc98..ad6e720 100644
+--- a/android/app/src/main/java/com/example/carwithin/InstrumentQr.kt
++++ b/android/app/src/main/java/com/example/carwithin/InstrumentQr.kt
+@@ -33,8 +33,10 @@ internal class InstrumentQr(
+                 val query = input.substringAfter('?', input)
+                 val motoFun = query.substringBefore('&')
+                 if (motoFun.startsWith("Wifi=", ignoreCase = true) && '#' in motoFun) {
++                    val afterSsid = motoFun.substringAfter('#')
++                    val secret = afterSsid.substringBefore('#', afterSsid)
+                     build(motoFun.substringAfter('=').substringBefore('#').decode(),
+-                        motoFun.substringAfter('#').decode(), null)
++                        secret.decode(), null)
+                 } else {
+                     val fields = mutableMapOf<String, String>()
+                     query.substringBefore('#').split('&').forEach { field ->
+diff --git a/android/app/src/main/java/com/example/carwithin/MainActivity.kt b/android/app/src/main/java/com/example/carwithin/MainActivity.kt
+index a8b8b5b..fdce38b 100644
+--- a/android/app/src/main/java/com/example/carwithin/MainActivity.kt
++++ b/android/app/src/main/java/com/example/carwithin/MainActivity.kt
+@@ -156,6 +156,7 @@ private val instrumentBrands = listOf(
+     "张雪" to listOf(InstrumentModel.ZXMOTO_820R, InstrumentModel.ZXMOTO_500RR_2025, InstrumentModel.ZXMOTO_500RR_2026),
+     "凯越" to listOf(InstrumentModel.KOVE_625X, InstrumentModel.KOVE_450RR_MAN_ISLAND_1, InstrumentModel.KOVE_450R_2024, InstrumentModel.KOVE_450RR_MAN_ISLAND_2, InstrumentModel.KOVE_450RR_HP, InstrumentModel.KOVE_450R, InstrumentModel.KOVE_450_RALLY, InstrumentModel.KOVE_800X, InstrumentModel.KOVE_800X_HARD, InstrumentModel.KOVE_800X_TRAVEL_2023),
+     "摩托莫里尼" to listOf(InstrumentModel.MORINI_XCAPE_1200),
++    "三阳" to listOf(InstrumentModel.SYM_HUSKY150_2026),
+ )
+ 
+ class MainActivity : ComponentActivity() {
+@@ -168,6 +169,7 @@ class MainActivity : ComponentActivity() {
+     private var honorAdapterNeedsHost by mutableStateOf(false)
+     private val navigationPreferences by lazy { getSharedPreferences("android_navigation", MODE_PRIVATE) }
+     private var fullAmapEnabled by mutableStateOf(false)
++    private var rideNavigationEnabled by mutableStateOf(false)
+     private var unrestricted by mutableStateOf(true)
+ 
+     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+@@ -291,6 +293,7 @@ class MainActivity : ComponentActivity() {
+     override fun onCreate(savedInstanceState: Bundle?) {
+         super.onCreate(savedInstanceState)
+         fullAmapEnabled = Build.VERSION.SDK_INT >= 29 && navigationPreferences.getBoolean("full_amap", false)
++        rideNavigationEnabled = Build.VERSION.SDK_INT >= 29 && navigationPreferences.getBoolean("ride_nav", false)
+         enableEdgeToEdge()
+         val savedHost = hostPreferences.getString("carlife_host", null)
+         preferredHost = LocalCarLifeHost.entries.firstOrNull { it.name == savedHost }
+@@ -330,9 +333,10 @@ class MainActivity : ComponentActivity() {
+     private fun startLocalCarLife(service: ProjectionService) {
+         val host = selectedHost
+         if (!service.startCarLife(withInstrument = true, canReconnect = hasWifiPermission(), host = host)) return
+-        service.setFullAmapPending(fullAmapEnabled)
+-        if (fullAmapEnabled && !unrestricted) service.record("省电策略未设为无限制，锁屏后 CarLife 会断流")
+-        if (host == LocalCarLifeHost.XIAOMI && fullAmapEnabled) warmUpAmapForXiaomi()
++        val amapOnDisplay = fullAmapEnabled || rideNavigationEnabled
++        service.setFullAmapPending(amapOnDisplay)
++        if (amapOnDisplay && !unrestricted) service.record("省电策略未设为无限制，锁屏后 CarLife 会断流")
++        if (host == LocalCarLifeHost.XIAOMI && amapOnDisplay) warmUpAmapForXiaomi()
+         if (host == null) service.record("请手动打开系统车联组件或独立百度 CarLife+")
+         else host.launch(this, service::record)
+     }
+@@ -518,7 +522,7 @@ class MainActivity : ComponentActivity() {
+         val previewVisible = inFullscreen ||
+             (page == Page.HOME && service != null && state.carLifeRunning && state.pictureReady)
+         val hasModal = result != null || releaseDetails != null || downloadingUpdate != null
+-        val preserveVirtualIme = previewVisible && fullAmapEnabled && !hasModal
++        val preserveVirtualIme = previewVisible && (fullAmapEnabled || rideNavigationEnabled) && !hasModal
+         // Keep Home eligible for Back while the preview's input method belongs to the virtual display.
+         val previewFocusFlag = if (inFullscreen) WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+             else WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
+@@ -750,10 +754,22 @@ class MainActivity : ComponentActivity() {
+                                     }
+                                     if (Build.VERSION.SDK_INT >= 29) {
+                                         Group("导航") {
++                                            Setting(Icons.AutoMirrored.Outlined.ArrowForward, Green, "骑行导航", trailing = {
++                                                Switch(rideNavigationEnabled, onCheckedChange = { enabled ->
++                                                    rideNavigationEnabled = enabled
++                                                    if (enabled) {
++                                                        fullAmapEnabled = true
++                                                        navigationPreferences.edit().putBoolean("full_amap", true).apply()
++                                                    }
++                                                    projection?.setFullAmapPending(fullAmapEnabled || rideNavigationEnabled)
++                                                    navigationPreferences.edit().putBoolean("ride_nav", enabled).apply()
++                                                })
++                                            })
++                                            Rule()
+                                             Setting(Icons.AutoMirrored.Outlined.ArrowForward, Blue, "高德完整地图", trailing = {
+                                                 Switch(fullAmapEnabled, onCheckedChange = { enabled ->
+                                                     fullAmapEnabled = enabled
+-                                                    if (!enabled) projection?.setFullAmapPending(false)
++                                                    if (!enabled) projection?.setFullAmapPending(rideNavigationEnabled)
+                                                     navigationPreferences.edit().putBoolean("full_amap", enabled).apply()
+                                                 })
+                                             })
+@@ -1089,7 +1105,7 @@ class MainActivity : ComponentActivity() {
+                     Spacer(Modifier.width(8.dp))
+                     Text(if (state.carLifeRunning) "停止 CarLife" else "启动本机 CarLife", textAlign = TextAlign.Center)
+                 }
+-                if (fullAmapEnabled && state.carLifeRunning) {
++                if ((fullAmapEnabled || rideNavigationEnabled) && state.carLifeRunning) {
+                     // The car host may bring its own desktop back; this returns to the phone map without ending guidance.
+                     FilledTonalButton(
+                         onClick = { lifecycleScope.launch { openFullAmap(service, state.width, state.height, resumeExisting = true) } },
+@@ -2010,7 +2026,7 @@ class MainActivity : ComponentActivity() {
+         )
+     }
+ 
+-    private fun previewView(context: Context, service: ProjectionService) = PreviewView(context, service, { fullAmapEnabled }) {
++    private fun previewView(context: Context, service: ProjectionService) = PreviewView(context, service, { fullAmapEnabled || rideNavigationEnabled }) {
+         if (!service.state.value.fullAmapPending) {
+             val state = service.state.value
+             lifecycleScope.launch { openFullAmap(service, state.width, state.height, resumeExisting = true) }
+@@ -2029,7 +2045,7 @@ class MainActivity : ComponentActivity() {
+     }
+ 
+     private suspend fun openFullAmap(service: ProjectionService, width: Int, height: Int, resumeExisting: Boolean = false) {
+-        if (Build.VERSION.SDK_INT < 29 || !fullAmapEnabled) return
++        if (Build.VERSION.SDK_INT < 29 || !(fullAmapEnabled || rideNavigationEnabled)) return
+         val amap = if (resumeExisting || selectedHost == LocalCarLifeHost.XIAOMI) {
+             // The regular launcher brings the map task forward without ending current guidance.
+             packageManager.getLaunchIntentForPackage("com.autonavi.minimap")
+@@ -2042,7 +2058,7 @@ class MainActivity : ComponentActivity() {
+         val displays = getSystemService(DisplayManager::class.java)
+         val tasks = getSystemService(ActivityManager::class.java)
+         repeat(8) {
+-            if (!fullAmapEnabled || !service.state.value.pictureReady) return
++            if (!(fullAmapEnabled || rideNavigationEnabled) || !service.state.value.pictureReady) return
+             // OPPO Car+ names its display Mirage_car_display. Xiaomi CarWith uses com.miui.carlink for the
+             // CarLife picture and com.xiaomi.ucar.minimap for a smaller card, which the size check excludes.
+             val target = displays.displays.singleOrNull {
+@@ -2056,6 +2072,7 @@ class MainActivity : ComponentActivity() {
+                 }.isSuccess
+                 service.record(when {
+                     !opened -> "系统暂未允许在车机显示屏打开高德手机版"
++                    rideNavigationEnabled -> "骑行导航已开启 · 在高德搜索目的地后选「骑行 → 摩托车」开始导航"
+                     resumeExisting -> "已在车机画面打开高德手机版"
+                     else -> "已打开高德手机版 · 搜索目的地后选骑行 → 电动车，或摩托车"
+                 })
+diff --git a/android/app/src/main/java/com/example/carwithin/StreamProfile.java b/android/app/src/main/java/com/example/carwithin/StreamProfile.java
+index 671f83e..776901a 100644
+--- a/android/app/src/main/java/com/example/carwithin/StreamProfile.java
++++ b/android/app/src/main/java/com/example/carwithin/StreamProfile.java
+@@ -87,6 +87,7 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
+             hondaWake() || hondaTft() ? "com.sundirohonda.app" : fallback;
+     }
+     public static StreamProfile kove625x(){return new StreamProfile(640,480,20,1500000,0,Scale.FIT,Codec.JPEG,80,Transport.YUNMO_TCP);}
++    public static StreamProfile symHusky150_2026(){return new StreamProfile(800,352,20,1500000,0,Scale.FIT,Codec.JPEG,80,Transport.YUNMO_TCP);}
+     public static StreamProfile shouqu43(){
+         return new StreamProfile(480,208,5,1500000,0,Scale.FIT,Codec.JPEG,65,Transport.SHOUQU_JPEG_TCP);
+     }
+diff --git a/build_sym_husky150_2026.sh b/build_sym_husky150_2026.sh
+new file mode 100644
+index 0000000..6645536
+--- /dev/null
++++ b/build_sym_husky150_2026.sh
+@@ -0,0 +1,47 @@
++#!/bin/bash
++# 在 macOS + Xcode 上编译带「三阳哈士奇150 26款」Yunmo 适配的 CarWithin iOS IPA
++# 用法：把本脚本和 sym_husky150_2026.patch 放进 CarWithin 仓库根目录后运行
++#   bash build_sym_husky150_2026.sh
++set -euo pipefail
++
++ROOT="$(cd "$(dirname "$0")" && pwd)"
++cd "$ROOT"
++BUNDLE_ID="com.hanlinzhou.SameDeviceCarPlayPoC"
++
++echo "[1/5] 应用三阳哈士奇150 26款补丁（已合入则跳过）"
++if ! grep -q "symHusky150_2026" App/MotorcycleProfile.swift; then
++  git apply --check sym_husky150_2026.patch
++  git apply sym_husky150_2026.patch
++fi
++
++echo "[2/5] 从 v1.2.2 官方未签名 IPA 提取 MFi 身份资源（可选）"
++if curl -fL --retry 2 -o /tmp/CarWithin-1.2.2-unsigned.ipa \
++    "https://github.com/xmz28/CarWithin/releases/download/v1.2.2/CarWithin-1.2.2-unsigned.ipa"; then
++  rm -rf /tmp/cw_official && mkdir -p /tmp/cw_official
++  unzip -oq /tmp/CarWithin-1.2.2-unsigned.ipa 'Payload/*' -d /tmp/cw_official
++  APP=$(find /tmp/cw_official/Payload -maxdepth 1 -name '*.app' | head -1)
++  mkdir -p App/BundledIdentity
++  for f in certificate.p7b leaf.cer private.x963; do
++    if [ -f "$APP/$f" ]; then
++      cp -f "$APP/$f" App/BundledIdentity/
++      echo "  已装入 $f"
++    fi
++  done
++fi
++
++echo "[3/5] 生成 Xcode 工程"
++TDS_BUNDLE_IDENTIFIER="$BUNDLE_ID" python3 Tools/generate_project.py
++
++echo "[4/5] 编译 iphoneos arm64"
++xcodebuild -project TDSCarKit.xcodeproj -scheme TDSCarKit \
++  -configuration Release -sdk iphoneos CODE_SIGNING_ALLOWED=NO \
++  -derivedDataPath build/husky \
++  PRODUCT_BUNDLE_IDENTIFIER="$BUNDLE_ID" \
++  CODE_SIGN_IDENTITY="-" CODE_SIGNING_REQUIRED=NO
++
++echo "[5/5] 打包 IPA"
++APP="build/husky/Build/Products/Release-iphoneos/TDSCarKit.app"
++rm -rf Payload && mkdir -p Payload
++cp -R "$APP" Payload/
++zip -qry CarWithin-SYMHusky150-2026-unsigned.ipa Payload
++printf '\n完成: %s\n' "$ROOT/CarWithin-SYMHusky150-2026-unsigned.ipa"

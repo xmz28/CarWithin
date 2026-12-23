@@ -107,7 +107,9 @@ final class MotorcycleOutput {
             self.encodeWidth = profile.width
             self.encodeHeight = profile.height
             self.localAddress = localAddress; self.targetAddress = targetAddress; self.device = device
-            self.yunmo = profile.transport == .yunmo ? YunmoConnection(kove625X: profile == .kove625X, log: onLog) : nil
+            // 三阳 26 款实车不回 A0/06，仅回 0x32 画布尺寸并接收 0x1D JPEG（回 A0/00 ACK）
+            let yunmoLooseConfirm = profile == .kove625X || profile == .symHusky150_2026
+            self.yunmo = profile.transport == .yunmo ? YunmoConnection(kove625X: yunmoLooseConfirm, log: onLog) : nil
             self.thinker = profile.transport == .thinkerRide ? ThinkerRideConnection(profile: profile, log: onLog) : nil
             self.shouqu = profile.transport == .shouqu ? ShouquConnection(local: localAddress, target: targetAddress, videoSize: profile.shouquVideoSize, jpeg5: profile == .shouqu5JPEG, pushVideo: profile == .shouqu62, log: onLog) : nil
             self.onState = onState
@@ -471,12 +473,25 @@ final class MotorcycleOutput {
                 throw ConfigurationError("无法分配\(profile.title)缩放画面（\(status)）")
             }
             let source = CIImage(cvPixelBuffer: image)
-            let scale = min(CGFloat(width) / source.extent.width, CGFloat(height) / source.extent.height)
-            let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
-            let positioned = scaled.transformed(by: CGAffineTransform(
-                translationX: (CGFloat(width) - scaled.extent.width) / 2,
-                y: (CGFloat(height) - scaled.extent.height) / 2))
             let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+            let positioned: CIImage
+            if profile == .symHusky150_2026 {
+                // 三阳 26 款仪表投屏区 800×352（2.27:1），CarPlay 源比例更接近 16:9；
+                // 采用等比放大居中裁切（aspect-fill）：既铺满画面又不拉伸变形，仅裁掉少量上下边缘。
+                let scaleX = CGFloat(width) / source.extent.width
+                let scaleY = CGFloat(height) / source.extent.height
+                let scale = max(scaleX, scaleY)
+                let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                positioned = scaled.transformed(by: CGAffineTransform(
+                    translationX: (CGFloat(width) - scaled.extent.width) / 2,
+                    y: (CGFloat(height) - scaled.extent.height) / 2))
+            } else {
+                let scale = min(CGFloat(width) / source.extent.width, CGFloat(height) / source.extent.height)
+                let scaled = source.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+                positioned = scaled.transformed(by: CGAffineTransform(
+                    translationX: (CGFloat(width) - scaled.extent.width) / 2,
+                    y: (CGFloat(height) - scaled.extent.height) / 2))
+            }
             compositor.render(positioned.composited(over: CIImage(color: .black)).cropped(to: bounds),
                               to: buffer, bounds: bounds, colorSpace: CGColorSpaceCreateDeviceRGB())
             return buffer

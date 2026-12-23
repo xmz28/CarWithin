@@ -7,7 +7,7 @@ internal val ProjectionState.canChangeModel get() = !carLifeRunning && !outputRu
 internal val InstrumentModel.p2pOnly get() = supportsVehicleBle || this == TAILING
 internal val InstrumentModel.supportsPeer get() = isInstrument && !usesEasyConnBle && this != ZONGSHEN_RC401
 internal val InstrumentModel.hasInstrumentQr get() = name.startsWith("CFMOTO_") ||
-    this == ZONGSHEN_RT150E || this == ZXMOTO_820R || this == KOVE_800X_HARD
+    this == ZONGSHEN_RT150E || this == ZXMOTO_820R || this == KOVE_800X_HARD || this == SYM_HUSKY150_2026
 
 internal val InstrumentModel.connectionMethod: String get() = when {
     !isInstrument -> "局域网浏览器"
@@ -15,6 +15,7 @@ internal val InstrumentModel.connectionMethod: String get() = when {
     usesEasyConnBle -> "蓝牙配网 · 手机建组"
     usesThinkerRide -> "仪表蓝牙 + Wi-Fi"
     this == ZONGSHEN_RC401 -> "仪表加入手机热点"
+    this == SYM_HUSKY150_2026 -> "仪表热点 192.168.4.1"
     preferGateway -> "仪表热点优先 · 可尝试 P2P"
     this == VOGE_SR250GT || this == QJ_XIAO_600_2024 || profile?.isZeeho() == true -> "P2P 优先 · 可尝试仪表热点"
     else -> "P2P 或仪表热点"
@@ -41,6 +42,7 @@ internal val InstrumentModel.setup: String get() = when {
     name.startsWith("HONDA_") || this == WUYANG_NWT150_PRO_2025 -> "结束本田原厂应用投屏，打开仪表手机互联页，核对仪表显示的设备名和手机上的连接。"
     name.startsWith("BENELLI_552X") -> "按年款选择档位，打开仪表手机互联页。24 款标准档无画面时，停止后再试 24 款测试 2。"
     is500rr -> "选择对应年款，结束原厂应用投屏。优先加入仪表热点并核对实际网关，两个年款的默认地址不同。"
+    this == SYM_HUSKY150_2026 -> "连接三阳仪表热点 SmartWF-xxxxxx（密码见车机二维码），打开仪表手机互联/投屏页面并停留。退出三阳原厂 App 投屏，避免占用 8200 端口。"
     name.startsWith("KOVE_") -> "退出凯越 App 的投屏，打开仪表互联页。确认年款与仪表版本，再选择仪表网络。"
     isShouqu -> "打开首驱仪表互联，核对设备名称。5 寸有两种编码，连接后黑屏可停播再试另一档。"
     else -> "在仪表或原厂应用中启用手机互联，结束已有投屏。保留已建立的网络，返回输出设置选择已连接的设备。"

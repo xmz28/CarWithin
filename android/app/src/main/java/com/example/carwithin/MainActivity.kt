@@ -156,6 +156,7 @@ private val instrumentBrands = listOf(
     "张雪" to listOf(InstrumentModel.ZXMOTO_820R, InstrumentModel.ZXMOTO_500RR_2025, InstrumentModel.ZXMOTO_500RR_2026),
     "凯越" to listOf(InstrumentModel.KOVE_625X, InstrumentModel.KOVE_450RR_MAN_ISLAND_1, InstrumentModel.KOVE_450R_2024, InstrumentModel.KOVE_450RR_MAN_ISLAND_2, InstrumentModel.KOVE_450RR_HP, InstrumentModel.KOVE_450R, InstrumentModel.KOVE_450_RALLY, InstrumentModel.KOVE_800X, InstrumentModel.KOVE_800X_HARD, InstrumentModel.KOVE_800X_TRAVEL_2023),
     "摩托莫里尼" to listOf(InstrumentModel.MORINI_XCAPE_1200),
+    "三阳" to listOf(InstrumentModel.SYM_HUSKY150_2026),
 )
 
 class MainActivity : ComponentActivity() {
@@ -168,6 +169,7 @@ class MainActivity : ComponentActivity() {
     private var honorAdapterNeedsHost by mutableStateOf(false)
     private val navigationPreferences by lazy { getSharedPreferences("android_navigation", MODE_PRIVATE) }
     private var fullAmapEnabled by mutableStateOf(false)
+    private var rideNavigationEnabled by mutableStateOf(false)
     private var unrestricted by mutableStateOf(true)
 
     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
@@ -291,6 +293,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         fullAmapEnabled = Build.VERSION.SDK_INT >= 29 && navigationPreferences.getBoolean("full_amap", false)
+        rideNavigationEnabled = Build.VERSION.SDK_INT >= 29 && navigationPreferences.getBoolean("ride_nav", false)
         enableEdgeToEdge()
         val savedHost = hostPreferences.getString("carlife_host", null)
         preferredHost = LocalCarLifeHost.entries.firstOrNull { it.name == savedHost }
@@ -330,9 +333,10 @@ class MainActivity : ComponentActivity() {
     private fun startLocalCarLife(service: ProjectionService) {
         val host = selectedHost
         if (!service.startCarLife(withInstrument = true, canReconnect = hasWifiPermission(), host = host)) return
-        service.setFullAmapPending(fullAmapEnabled)
-        if (fullAmapEnabled && !unrestricted) service.record("省电策略未设为无限制，锁屏后 CarLife 会断流")
-        if (host == LocalCarLifeHost.XIAOMI && fullAmapEnabled) warmUpAmapForXiaomi()
+        val amapOnDisplay = fullAmapEnabled || rideNavigationEnabled
+        service.setFullAmapPending(amapOnDisplay)
+        if (amapOnDisplay && !unrestricted) service.record("省电策略未设为无限制，锁屏后 CarLife 会断流")
+        if (host == LocalCarLifeHost.XIAOMI && amapOnDisplay) warmUpAmapForXiaomi()
         if (host == null) service.record("请手动打开系统车联组件或独立百度 CarLife+")
         else host.launch(this, service::record)
     }
@@ -518,7 +522,7 @@ class MainActivity : ComponentActivity() {
         val previewVisible = inFullscreen ||
             (page == Page.HOME && service != null && state.carLifeRunning && state.pictureReady)
         val hasModal = result != null || releaseDetails != null || downloadingUpdate != null
-        val preserveVirtualIme = previewVisible && fullAmapEnabled && !hasModal
+        val preserveVirtualIme = previewVisible && (fullAmapEnabled || rideNavigationEnabled) && !hasModal
         // Keep Home eligible for Back while the preview's input method belongs to the virtual display.
         val previewFocusFlag = if (inFullscreen) WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
             else WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM
@@ -750,10 +754,22 @@ class MainActivity : ComponentActivity() {
                                     }
                                     if (Build.VERSION.SDK_INT >= 29) {
                                         Group("导航") {
+                                            Setting(Icons.AutoMirrored.Outlined.ArrowForward, Green, "骑行导航", trailing = {
+                                                Switch(rideNavigationEnabled, onCheckedChange = { enabled ->
+                                                    rideNavigationEnabled = enabled
+                                                    if (enabled) {
+                                                        fullAmapEnabled = true
+                                                        navigationPreferences.edit().putBoolean("full_amap", true).apply()
+                                                    }
+                                                    projection?.setFullAmapPending(fullAmapEnabled || rideNavigationEnabled)
+                                                    navigationPreferences.edit().putBoolean("ride_nav", enabled).apply()
+                                                })
+                                            })
+                                            Rule()
                                             Setting(Icons.AutoMirrored.Outlined.ArrowForward, Blue, "高德完整地图", trailing = {
                                                 Switch(fullAmapEnabled, onCheckedChange = { enabled ->
                                                     fullAmapEnabled = enabled
-                                                    if (!enabled) projection?.setFullAmapPending(false)
+                                                    if (!enabled) projection?.setFullAmapPending(rideNavigationEnabled)
                                                     navigationPreferences.edit().putBoolean("full_amap", enabled).apply()
                                                 })
                                             })
@@ -1089,7 +1105,7 @@ class MainActivity : ComponentActivity() {
                     Spacer(Modifier.width(8.dp))
                     Text(if (state.carLifeRunning) "停止 CarLife" else "启动本机 CarLife", textAlign = TextAlign.Center)
                 }
-                if (fullAmapEnabled && state.carLifeRunning) {
+                if ((fullAmapEnabled || rideNavigationEnabled) && state.carLifeRunning) {
                     // The car host may bring its own desktop back; this returns to the phone map without ending guidance.
                     FilledTonalButton(
                         onClick = { lifecycleScope.launch { openFullAmap(service, state.width, state.height, resumeExisting = true) } },
@@ -2010,7 +2026,7 @@ class MainActivity : ComponentActivity() {
         )
     }
 
-    private fun previewView(context: Context, service: ProjectionService) = PreviewView(context, service, { fullAmapEnabled }) {
+    private fun previewView(context: Context, service: ProjectionService) = PreviewView(context, service, { fullAmapEnabled || rideNavigationEnabled }) {
         if (!service.state.value.fullAmapPending) {
             val state = service.state.value
             lifecycleScope.launch { openFullAmap(service, state.width, state.height, resumeExisting = true) }
@@ -2029,7 +2045,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private suspend fun openFullAmap(service: ProjectionService, width: Int, height: Int, resumeExisting: Boolean = false) {
-        if (Build.VERSION.SDK_INT < 29 || !fullAmapEnabled) return
+        if (Build.VERSION.SDK_INT < 29 || !(fullAmapEnabled || rideNavigationEnabled)) return
         val amap = if (resumeExisting || selectedHost == LocalCarLifeHost.XIAOMI) {
             // The regular launcher brings the map task forward without ending current guidance.
             packageManager.getLaunchIntentForPackage("com.autonavi.minimap")
@@ -2042,7 +2058,7 @@ class MainActivity : ComponentActivity() {
         val displays = getSystemService(DisplayManager::class.java)
         val tasks = getSystemService(ActivityManager::class.java)
         repeat(8) {
-            if (!fullAmapEnabled || !service.state.value.pictureReady) return
+            if (!(fullAmapEnabled || rideNavigationEnabled) || !service.state.value.pictureReady) return
             // OPPO Car+ names its display Mirage_car_display. Xiaomi CarWith uses com.miui.carlink for the
             // CarLife picture and com.xiaomi.ucar.minimap for a smaller card, which the size check excludes.
             val target = displays.displays.singleOrNull {
@@ -2056,6 +2072,7 @@ class MainActivity : ComponentActivity() {
                 }.isSuccess
                 service.record(when {
                     !opened -> "系统暂未允许在车机显示屏打开高德手机版"
+                    rideNavigationEnabled -> "骑行导航已开启 · 在高德搜索目的地后选「骑行 → 摩托车」开始导航"
                     resumeExisting -> "已在车机画面打开高德手机版"
                     else -> "已打开高德手机版 · 搜索目的地后选骑行 → 电动车，或摩托车"
                 })
