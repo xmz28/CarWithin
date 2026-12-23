@@ -405,10 +405,11 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         case cfmoto450MT = 64, cfmoto450NK = 65, cfmoto675NK = 66, cfmoto800NKAdvanced = 67
         case wuyangNWF150 = 68, storr500 = 69, vogeDS625X = 70
         case nwt150Compatible = 71, wuyangNWZ150 = 72
+        case symHusky150_2026 = 73
         case carLinkDirect = 201
         case declaredProtocol = 202
         // Display order is independent of the persisted raw values above.
-        static let menuOrder: [Self] = [.browser, .carLife, .carLinkDirect, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .tailingSeven, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto450MT, .cfmoto450NK, .cfmoto675NK, .cfmoto800NKAdvanced, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .wuyangNWZ150, .nwt150Pro2025, .nwt150Compatible, .wuyangNWF150, .storr500, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK, .vogeDS625X, .vogeDS800X, .zontes150D, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .voge250RR, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard]
+        static let menuOrder: [Self] = [.browser, .carLife, .carLinkDirect, .airPlay, .ninebot43, .ninebot, .ninebotSeven, .tailing, .tailingSeven, .zeeho, .zeehoAE5i, .zeehoSEPlus, .zeehoAE2, .zeehoAE4i, .zeehoAE6, .zeehoAE3, .cfmoto5, .cfmoto62, .cfmoto700MT, .cfmoto800MT, .cfmoto800MTX, .cfmoto450MT, .cfmoto450NK, .cfmoto675NK, .cfmoto800NKAdvanced, .cfmoto675SRR, .shouqu, .shouqu5, .shouqu5JPEG, .shouqu62, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .wuyangNWZ150, .nwt150Pro2025, .nwt150Compatible, .wuyangNWF150, .storr500, .zongshenRT150E, .ufr150vvl, .zxmoto820r, .zxmoto25, .zxmoto26, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .benelliTRK, .vogeDS625X, .vogeDS800X, .zontes150D, .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .kove625X, .moriniXCape1200, .kove450Rally, .kove800X, .kove650, .qjSaisai450, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .voge250RR, .kove800XEasyConn, .kove800XTravel24, .kove450R, .kove450RR, .kove450RRHighPerf, .kove450RRManIsland2, .kove800XHard, .symHusky150_2026]
         var menuIndex: Int { Self.menuOrder.firstIndex(of: self)! }
         var isZXMoto: Bool { self == .zxmoto25 || self == .zxmoto26 }
         var zxmotoPresetAddress: String? {
@@ -494,6 +495,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             case .qjSRT550: return .qjSRT550
             case .kove625X: return .kove625X
             case .moriniXCape1200: return .moriniXCape1200
+            case .symHusky150_2026: return .symHusky150_2026
             case .kove450Rally: return .kove450Rally
             case .kove800X: return .kove800X
             case .koveInstrument: return .koveInstrument
@@ -3378,7 +3380,8 @@ extension ReceiverViewController {
             (CWL("升仕"), [.zontes150D, .zontes368E, .zontes368G, .zontes703RR]),
             (CWL("钱江"), [.qjSRT550, .qjSaisai450, .qjSaisai600RS]),
             (CWL("凯越"), [.kove625X, .kove650, .kove450Rally, .kove450R, .kove450RR, .kove450RRManIsland2, .kove450RRHighPerf, .kove800X, .kove800XEasyConn, .kove800XTravel24, .kove800XHard]),
-            (CWL("摩托莫里尼"), [.moriniXCape1200])
+            (CWL("摩托莫里尼"), [.moriniXCape1200]),
+            (CWL("三阳"), [.symHusky150_2026])
         ]
         headUnitOutput.groups = brands.map { ChoiceMenu.Group(title: $0.0, indices: $0.1.map(\.menuIndex)) }
 
@@ -3621,6 +3624,7 @@ extension ReceiverViewController {
         switch outputMode.motorcycleProfile {
         case .kove450RRManIsland2: updateMotorcycleStatus(CWL("已通过原厂仪表实车投屏验证。"))
         case .kove625X: updateMotorcycleStatus(CWL("已收到凯越 625X 实车出画反馈。"))
+        case .symHusky150_2026: updateMotorcycleStatus(CWL("26 款哈士奇150 Yunmo TCP/JPEG：实车已验证 192.168.4.1:8200、800×352、JPEG ACK。"))
         case let profile? where !profile.isExperimental:
             updateMotorcycleStatus(CWL("已有仪表实车出画记录。"))
         default: updateMotorcycleStatus(CWL("此档位仍待稳定出画验收。"))
@@ -3634,7 +3638,7 @@ extension ReceiverViewController {
     }
     private var offersInstrumentQRImport: Bool {
         !running && !waitingForNetwork &&
-            (outputMode.cfmoto || outputMode.motorcycleProfile?.transport == .easyConn)
+            (outputMode.cfmoto || outputMode.motorcycleProfile?.transport == .easyConn || outputMode.motorcycleProfile?.transport == .yunmo)
     }
 
     private func instrumentQRRows() -> [SettingsRow] {
@@ -4215,29 +4219,30 @@ extension ReceiverViewController {
             if outputMode == .browser {
                 connection.append(.page(CWL("HTTPS 设置"), icon: ("lock.shield", .systemBlue)) { [unowned self] in self.httpsSettingsPage() })
             }
+            let carplayRows: [SettingsRow] = [
+                .page(CWL("画面"), icon: ("rectangle.on.rectangle", .systemGreen), detail: { [unowned self] in
+                    if self.outputMode.isZXMoto { return "800×400 · H.264 · 30 FPS" }
+                    if self.outputMode.zeehoProfile.map({ $0 != .zeeho62 }) == true || (self.outputMode.motorcycleProfile != nil && self.outputMode.motorcycleProfile?.transport != .thinkerRide) { return "跟随仪表上报尺寸" }
+                    return self.outputMode.usesInstrumentWiFi ? CWL("仪表固定尺寸") : self.followsCarScreen ? CWL("跟随车机") : self.resolutionControl.selectedTitle.components(separatedBy: "（").first
+                }) { [unowned self] in self.displayPage() },
+                .control(CWL("CarPlay 外观"), icon: ("circle.lefthalf.filled", .systemBlue), appearanceControl),
+                .page(CWL("声音"), icon: ("speaker.wave.2.fill", .systemOrange), detail: { [unowned self] in
+                    switch self.soundOutput {
+                    case .carWithin: return CWL("接收设备播放")
+                    case .phone: return CWL("iPhone 输出")
+                    case .browser: return CWL("Wi-Fi 伴音")
+                    }
+                }) { [unowned self] in self.soundPage() },
+                .control(CWL("驾驶位"), icon: ("steeringwheel", .systemTeal), driveControl),
+                .page(CWL("车辆名称与按钮"), icon: ("car.fill", .systemTeal)) { [unowned self] in self.vehiclePage() },
+                .page(CWL("车把按键（实验）"), icon: ("gamecontroller", .systemBlue)) { [unowned self] in self.handlebarPage() }
+            ]
+            let carplayFooter = "停止投屏后可切换。"
             return [
                 SettingsSection(CWL("连接与输出"), footer: CWL("打开 App 或切换 Wi-Fi 时自动识别仪表。发现匹配的预设后，确认才会切换。"), connection),
-                SettingsSection("CarPlay", footer: CWL("停止投屏后可切换。纯地图只影响外接画面，请在手机上操作。等待副屏或副屏断开时显示主屏。"), [
-                    .page(CWL("画面"), icon: ("rectangle.on.rectangle", .systemGreen), detail: { [unowned self] in
-                        if self.outputMode.isZXMoto { return "800×400 · H.264 · 30 FPS" }
-                        if self.outputMode.zeehoProfile.map({ $0 != .zeeho62 }) == true || (self.outputMode.motorcycleProfile != nil && self.outputMode.motorcycleProfile?.transport != .thinkerRide) { return "跟随仪表上报尺寸" }
-                        return self.outputMode.usesInstrumentWiFi ? CWL("仪表固定尺寸") : self.followsCarScreen ? CWL("跟随车机") : self.resolutionControl.selectedTitle.components(separatedBy: "（").first
-                    }) { [unowned self] in self.displayPage() },
-                    .control(CWL("副屏纯地图"), icon: ("map", .systemGreen), browserMapSwitch),
-                    .control(CWL("CarPlay 外观"), icon: ("circle.lefthalf.filled", .systemBlue), appearanceControl),
-                    .page(CWL("声音"), icon: ("speaker.wave.2.fill", .systemOrange), detail: { [unowned self] in
-                        switch self.soundOutput {
-                        case .carWithin: return CWL("接收设备播放")
-                        case .phone: return CWL("iPhone 输出")
-                        case .browser: return CWL("Wi-Fi 伴音")
-                        }
-                    }) { [unowned self] in self.soundPage() },
-                    .control(CWL("驾驶位"), icon: ("steeringwheel", .systemTeal), driveControl),
-                    .page(CWL("车辆名称与按钮"), icon: ("car.fill", .systemTeal)) { [unowned self] in self.vehiclePage() },
-                    .page(CWL("车把按键（实验）"), icon: ("gamecontroller", .systemBlue)) { [unowned self] in self.handlebarPage() }
-                ]),
-                SettingsSection(CWL("电池"), [
-                    .page(CWL("电池与 BMS"), icon: ("battery.100", .systemGreen)) { [unowned self] in self.antBMS.settingsPage() }
+                SettingsSection("CarPlay", footer: CWL(carplayFooter), carplayRows),
+                SettingsSection("电池", [
+                    .page("电池与 BMS", icon: ("battery.100", .systemGreen)) { [unowned self] in self.antBMS.settingsPage() }
                 ]),
                 SettingsSection(CWL("后台与画中画"), footer: CWL("锁屏前，请在 iPhone「设置 › 通用 › CarPlay › CarWithin」中打开「锁定时允许 CarPlay」。后台运行会增加耗电。画中画仅显示实时画面。离开 App 时自动开启需打开 iPhone「设置 › 通用 › 画中画」中的自动选项。"), [
                     .control(CWL("锁屏与后台继续运行"), icon: ("lock.fill", .systemPurple), keepAliveSwitch),
@@ -4281,9 +4286,12 @@ extension ReceiverViewController {
         page(CWL("画面")) { [unowned self] in
             if let profile = outputMode.motorcycleProfile {
                 let sizeControl = profile == .kove800XTravel24 ? koveIconSizeControl : iconSizeControl
-                return [SettingsSection(outputMode == .nwt150Compatible ? outputMode.title : profile.title, footer: motorcycleInstructions(profile), [.info(CWL("仪表画面"), profile.detail)]),
+                var sections: [SettingsSection] = [
+                    SettingsSection(outputMode == .nwt150Compatible ? outputMode.title : profile.title, footer: motorcycleInstructions(profile), [.info(CWL("仪表画面"), profile.detail)]),
                     viewAreaSection(),
-                    SettingsSection(CWL("图标"), [.control(CWL("CarPlay 图标大小"), icon: ("square.grid.2x2.fill", .systemPurple), sizeControl)])] + instrumentTouchSections
+                    SettingsSection(CWL("图标"), [.control(CWL("CarPlay 图标大小"), icon: ("square.grid.2x2.fill", .systemPurple), sizeControl)])
+                ]
+                return sections + instrumentTouchSections
             }
             if let cfmoto = cfmotoProfile {
                 let name = outputMode == .cfmoto5 ? CWL("春风 5 寸") : CWL("春风 6.2 寸")

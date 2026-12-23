@@ -87,6 +87,7 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
             hondaWake() || hondaTft() ? "com.sundirohonda.app" : fallback;
     }
     public static StreamProfile kove625x(){return new StreamProfile(640,480,20,1500000,0,Scale.FIT,Codec.JPEG,80,Transport.YUNMO_TCP);}
+    public static StreamProfile symHusky150_2026(){return new StreamProfile(800,352,20,1500000,0,Scale.FIT,Codec.JPEG,80,Transport.YUNMO_TCP);}
     public static StreamProfile shouqu43(){
         return new StreamProfile(480,208,5,1500000,0,Scale.FIT,Codec.JPEG,65,Transport.SHOUQU_JPEG_TCP);
     }

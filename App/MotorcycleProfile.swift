@@ -14,6 +14,7 @@ enum MotorcycleProfile: String, CaseIterable {
     case cfmoto450MT, cfmoto450NK, cfmoto675NK, cfmoto800NKAdvanced
 
     case wuyangNWF150, storr500, vogeDS625X, wuyangNWZ150
+    case symHusky150_2026
 
     enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya, kove24, kove450RRH264, kove800XEY }
     var transport: Transport {
@@ -23,7 +24,7 @@ enum MotorcycleProfile: String, CaseIterable {
         case .kove800XTravel24: return .kove24
         case .kove450RRManIsland2: return .kove450RRH264
         case .shouqu, .shouqu5, .shouqu62, .shouqu5JPEG: return .shouqu
-        case .kove625X, .moriniXCape1200: return .yunmo
+        case .kove625X, .moriniXCape1200, .symHusky150_2026: return .yunmo
         case .kove450Rally, .kove800X, .kove450R: return .thinkerRide
         default: return .easyConn
         }
@@ -36,6 +37,7 @@ enum MotorcycleProfile: String, CaseIterable {
             .benelliTRK: "贝纳利 TRK 502/702/702X", .vogeDS800X: "无极 DS800X", .voge250RR: "无极 250RR", .zontes150D: "升仕 150D", .zontes368E: "升仕 368E",
             .zontes368G: "升仕 368G", .zontes703RR: "升仕 703RR", .qjSRT550: "钱江 SRT550",
             .kove625X: "凯越 625X", .moriniXCape1200: "摩托莫里尼 X-Cape 1200",
+            .symHusky150_2026: "三阳 哈士奇150 26款",
             .kove450Rally: "凯越 450 Rally", .kove800X: "凯越 800X", .shouqu: "首驱4.3寸", .shouqu5: "首驱5寸 H.264", .shouqu5JPEG: "首驱5寸 JPEG", .shouqu62: "首驱6.2寸", .koveInstrument: "凯越仪表",
             .ns150la: "新大洲本田 NS150LA",
             .sundiroNS125LA: "本田 NS125LA 5 寸",
@@ -105,6 +107,9 @@ enum MotorcycleProfile: String, CaseIterable {
 
     var width: Int {
         if let canvas = motoplayInitialCanvas { return canvas.width }
+        // 三阳 26 款实车 Yunmo 握手回报 800×352；让 CarPlay 按同一画布原生渲染，
+        // 源与仪表 1:1 透传，避免任何拉伸、裁切或黑边。
+        if self == .symHusky150_2026 { return 800 }
         if self == .wuyangNWF150 { return 600 }
         if self == .storr500 { return 480 }
         if self == .vogeDS625X { return Self.qjSaisai600RS.width }
@@ -121,6 +126,7 @@ enum MotorcycleProfile: String, CaseIterable {
     }
     var height: Int {
         if let canvas = motoplayInitialCanvas { return canvas.height }
+        if self == .symHusky150_2026 { return 352 }
         if self == .wuyangNWF150 { return 726 }
         if self == .storr500 { return 624 }
         if self == .vogeDS625X { return Self.qjSaisai600RS.height }
@@ -210,6 +216,9 @@ enum MotorcycleProfile: String, CaseIterable {
         var text = self == .shouqu ? CWL("首驱 480×208 已收到实车投屏成功反馈。先让 iPhone 加入仪表 Wi-Fi，启动仪表互联页面，再在这里启动 CarPlay。声音沿用 iPhone 或蓝牙。") : CWL("此车型尚未通过 CarWithin 实车验证。先让 iPhone 加入仪表 Wi-Fi，启动仪表互联页面，再在这里启动 CarPlay。声音沿用 iPhone 或蓝牙。")
         if self == .kove625X {
             return CWL("已收到凯越 625X 实车出画反馈。先打开仪表互联页面，让 iPhone 加入仪表 Wi-Fi，再启动 CarPlay。")
+        }
+        if self == .symHusky150_2026 {
+            return CWL("三阳哈士奇150 26款（SmartWF- 热点）实验档：停车后打开仪表手机互联/投屏页面，让 iPhone 加入 SmartWF-6ACC15 热点（默认密码 12345678），退出三阳机车 App 后回到本页启动 CarPlay。默认连接 192.168.4.1:8200（Yunmo TCP/JPEG），若仪表网关不是 192.168.4.1，请在下方「仪表 IP 地址」填入 iPhone 当前 Wi-Fi 的网关地址。也可点「扫码仪表二维码」自动填入 Wi-Fi 名称与密码。画面尺寸由仪表在握手中回报，初始画布 800×352。声音走 iPhone 或头盔蓝牙。")
         }
         if self == .koveInstrument {
             text += "\n" + CWL("适用于官方凯越 App 的 Wi-Fi 仪表方案，尚未确认具体车型。先手动加入仪表 Wi-Fi，IP 与端口按仪表二维码填写；默认画面端口 11111、控制端口 11113。仅支持 JPEG 420，暂不包含蓝牙配网、二维码扫描和车把控制。测试后请导出诊断日志，并反馈车型、仪表固件及官方 App 是否能投屏。")

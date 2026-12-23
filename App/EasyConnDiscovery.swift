@@ -94,8 +94,11 @@ struct EasyConnInstrumentQR {
         } else if let marker = raw.range(of: "Wifi=", options: .caseInsensitive),
                   let separator = raw[marker.upperBound...].firstIndex(of: "#") {
             let name = String(raw[marker.upperBound..<separator])
-            let password = String(raw[raw.index(after: separator)...].prefix { $0 != "&" })
-            guard let name = name.removingPercentEncoding, let password = password.removingPercentEncoding else { return nil }
+            let rest = raw[raw.index(after: separator)...]
+            // 三阳 26 款二维码为 Wifi=SSID#PASS#BSSID&MachineID=...&ProductID=...
+            let secret = rest.firstIndex(of: "#").map { String(rest[..<$0]) }
+                ?? String(rest.prefix { $0 != "&" })
+            guard let name = name.removingPercentEncoding, let password = secret.removingPercentEncoding else { return nil }
             fields = ["ssid": name, "pwd": password]
         } else {
             let query = raw.firstIndex(of: "?").map { raw[raw.index(after: $0)...] } ?? raw[...]
