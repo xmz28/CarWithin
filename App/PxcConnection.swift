@@ -76,6 +76,7 @@ final class PxcConnection: @unchecked Sendable {
     private let packageOverride: String?
     private let discoversEasyConn: Bool
     private let variant: Variant
+    private let ns150gxOutputSize: MediaSize?
     private let acknowledgesChannelAuth: Bool
     private let acknowledgesInstrumentLog: Bool
     /// 是否向仪表声明 supportScreenTouch 并接收触屏回传。
@@ -128,6 +129,7 @@ final class PxcConnection: @unchecked Sendable {
          identityProvider: @escaping () throws -> TailingIdentity = TailingIdentity.load,
          discoversEasyConn: Bool = false,
          variant: Variant = .standard,
+         ns150gxOutputSize: MediaSize? = nil,
          acknowledgesChannelAuth: Bool = false,
          acknowledgesInstrumentLog: Bool = false,
          packageOverride: String? = nil,
@@ -140,6 +142,7 @@ final class PxcConnection: @unchecked Sendable {
         self.packageOverride = packageOverride
         self.discoversEasyConn = discoversEasyConn
         self.variant = variant
+        self.ns150gxOutputSize = variant == .ns150gx25 ? ns150gxOutputSize : nil
         self.acknowledgesChannelAuth = acknowledgesChannelAuth
         self.acknowledgesInstrumentLog = acknowledgesInstrumentLog
         self.instrumentTouchEnabled = instrumentTouchEnabled
@@ -191,6 +194,7 @@ final class PxcConnection: @unchecked Sendable {
 
     struct CaptureConfiguration {
         let size: MediaSize
+        let replySize: MediaSize?
         let reportedFPS: UInt32?
         let encoder: UInt32
         let extensionFlag: UInt8?
@@ -199,14 +203,15 @@ final class PxcConnection: @unchecked Sendable {
         var replyPayload: Data {
             var payload = Data()
             payload.appendLE(encoder)
-            payload.appendLE(UInt16(size.width))
-            payload.appendLE(UInt16(size.height))
+            let dimensions = replySize ?? size
+            payload.appendLE(UInt16(dimensions.width))
+            payload.appendLE(UInt16(dimensions.height))
             if !yilian, let extensionFlag { payload.append(extensionFlag) }
             return payload
         }
     }
 
-    static func captureConfiguration(_ body: Data, variant: Variant = .standard) throws -> CaptureConfiguration {
+    static func captureConfiguration(_ body: Data, variant: Variant = .standard, replySize: MediaSize? = nil) throws -> CaptureConfiguration {
         // The fork accepts older short configurations and unspecified FPS (zero).
         // Encoding is a peer protocol field, not a proven 0/2-only enumeration.
         guard body.count >= 4 else { throw TailingError.protocolFailure("仪表媒体配置缺少完整尺寸") }
@@ -246,7 +251,7 @@ final class PxcConnection: @unchecked Sendable {
         case .yilianTravel: replyEncoder = 0
         case .voge250RR: replyEncoder = 2
         }
-        return CaptureConfiguration(size: size, reportedFPS: reportedFPS, encoder: replyEncoder,
+        return CaptureConfiguration(size: size, replySize: variant == .ns150gx25 ? replySize : nil, reportedFPS: reportedFPS, encoder: replyEncoder,
                                     extensionFlag: extensionFlag, yilian: yilian)
     }
 
@@ -833,11 +838,12 @@ final class PxcConnection: @unchecked Sendable {
                     throw TailingError.protocolFailure("升仕 150D 媒体身份回显不匹配")
                 }
             }
-            let capture = try Self.captureConfiguration(body, variant: variant)
+            let capture = try Self.captureConfiguration(body, variant: variant, replySize: ns150gxOutputSize)
             let size = capture.size
             let width = Int(body.uint16LE(0)), height = Int(body.uint16LE(2))
             let fps = size.fps, encoder = capture.encoder
-            let alignedWidth = size.width, alignedHeight = size.height
+            let alignedWidth = capture.replySize?.width ?? size.width
+            let alignedHeight = capture.replySize?.height ?? size.height
             condition.lock()
             let changed = configured && (negotiated.width != size.width || negotiated.height != size.height)
             condition.unlock()

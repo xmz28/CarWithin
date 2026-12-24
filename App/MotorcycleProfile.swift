@@ -328,8 +328,10 @@ enum MotorcycleProfile: String, CaseIterable {
             variant = .standard; bitrate = 3_500_000
             acknowledgesChannelAuth = false
         }
-        return .init(width: width, height: height, fps: 30, bitrate: bitrate,
-                     label: title, discoversEasyConn: true, pxcVariant: variant,
-                     acknowledgesChannelAuth: acknowledgesChannelAuth)
+        var profile = CfmotoProfile(width: width, height: height, fps: 30, bitrate: bitrate,
+                                    label: title, discoversEasyConn: true, pxcVariant: variant,
+                                    acknowledgesChannelAuth: acknowledgesChannelAuth)
+        profile.overridesPhoneSourceSize = self == .ns150gx25
+        return profile
     }
 }
