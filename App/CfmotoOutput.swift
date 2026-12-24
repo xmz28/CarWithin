@@ -27,6 +27,7 @@ struct CfmotoProfile: Equatable {
     var packageOverride: String? = nil
     var usesAdvancedEasyConnProfile = false
     var overridesLegacyCaptureSize = false
+    var overridesPhoneSourceSize = false
 
     static let fiveInch = CfmotoProfile(width: 800, height: 386, fps: 25, bitrate: 2_500_000, label: "春风 5 寸")
     static let sixInch = CfmotoProfile(width: 1024, height: 515, fps: 30, bitrate: 4_500_000, label: "春风 6.2 寸")
@@ -221,11 +222,18 @@ final class CfmotoOutput {
                     }
                     let legacyCaptureSize = profile.overridesLegacyCaptureSize
                         ? (width: profile.pxcWidth, height: profile.pxcHeight) : nil
+                    let sourcePhone = profile.overridesPhoneSourceSize
+                        ? TailingPhoneInfo(package: phone.package, versionCode: phone.versionCode, model: phone.model,
+                                           systemVersion: phone.systemVersion, width: profile.width, height: profile.height,
+                                           rotation: phone.rotation)
+                        : phone
                     let conn = PxcConnection(localIP: attemptAddress, targetIP: targetAddress,
-                                             phone: phone, dashboard: profile.label,
+                                             phone: sourcePhone, dashboard: profile.label,
                                              identityProvider: identityProvider,
                                              discoversEasyConn: profile.discoversEasyConn,
                                              variant: profile.pxcVariant,
+                                             ns150gxOutputSize: profile.overridesPhoneSourceSize
+                                                ? PxcConnection.MediaSize(width: 800, height: 352, fps: 30) : nil,
                                              acknowledgesChannelAuth: profile.acknowledgesChannelAuth,
                                              acknowledgesInstrumentLog: profile.acknowledgesInstrumentLog,
                                              packageOverride: profile.packageOverride,
@@ -240,13 +248,15 @@ final class CfmotoOutput {
                         let size = conn.mediaSize
                         onNegotiatedCanvas?(size)
                         let recovered = disconnectedSince != nil && (onReconnected != nil || isNWT150)
+                        let outputSize = profile.overridesPhoneSourceSize
+                            ? PxcConnection.MediaSize(width: 800, height: 352, fps: size.fps) : size
                         queue.sync {
                             if recovered {
                                 latest = nil
                                 waitingForIDR = true
                             }
-                            encodeWidth = size.width
-                            encodeHeight = size.height
+                            encodeWidth = outputSize.width
+                            encodeHeight = outputSize.height
                             // 极核逻辑：用仪表报的 fps，码率按 2.5 Mbit/s @25 FPS 线性换算。
                             // 例：仪表报 25 → 2.5 Mbit/s，报 30 → 3.0 Mbit/s。
                             effectiveFps = profile.pxcVariant == .easyConnLegacy ? 30 : ((profile == .fiveInch || isVoge250RR) ? size.fps : profile.fps)
@@ -255,7 +265,7 @@ final class CfmotoOutput {
                             encoder = nil
                             lastKeyframe = -.infinity
                         }
-                        onLog("\(profile.label)协商尺寸 \(size.width)×\(size.height)@\(size.fps)，编码 \(effectiveFps) FPS / \(String(format: "%.1f", Double(effectiveBitrate) / 1_000_000)) Mbit/s")
+                        onLog("\(profile.label)协商尺寸 \(size.width)×\(size.height)@\(size.fps)，输出 \(outputSize.width)×\(outputSize.height)，编码 \(effectiveFps) FPS / \(String(format: "%.1f", Double(effectiveBitrate) / 1_000_000)) Mbit/s")
                         if onNegotiatedCanvas != nil {
                             report(CWL("控制已连接，等待仪表拉帧…"))
                         } else {

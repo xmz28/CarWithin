@@ -1558,6 +1558,10 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             return DisplayPlan(width: preset.viewportWidth, height: preset.viewportHeight,
                                fps: preset.fps, codec: .h264, iconWidthMM: koveIconWidth)
         }
+        if outputMode.motorcycleProfile == .ns150gx25 {
+            let icon = ReceiverConfiguration.iconSizes[max(0, iconSizeControl.selectedSegmentIndex)].widthMM
+            return DisplayPlan(width: 1600, height: 700, fps: 30, codec: .h264, iconWidthMM: icon)
+        }
         if let profile = outputMode.motorcycleProfile {
             let icon = ReceiverConfiguration.iconSizes[max(0, iconSizeControl.selectedSegmentIndex)].widthMM
             let learned = profile.motoplaySourceCanvas(ssid: ssidField.text ?? "")

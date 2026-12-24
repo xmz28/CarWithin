@@ -79,9 +79,12 @@ func cfmotoNegotiationSmoke() throws {
     // Anonymized 376-byte CONFIG_CAPTURE prefix for Sundiro Honda NS150GX (2025): 800x350, fps=0, encoder=2, ext=0.
     let ns150gxBody = Data([0x20, 0x03, 0x5e, 0x01, 0, 0, 0, 0, 2, 0, 0, 0, 2, 0, 0, 0]
         + Array(repeating: 0, count: 16) + Array(repeating: 0x41, count: 344))
-    let ns150gx = try PxcConnection.captureConfiguration(ns150gxBody, variant: .ns150gx25)
+    let ns150gx = try PxcConnection.captureConfiguration(
+        ns150gxBody, variant: .ns150gx25, replySize: .init(width: 800, height: 352, fps: 30))
     precondition(ns150gx.size == .init(width: 800, height: 350, fps: 30) && ns150gx.encoder == 2 && ns150gx.extensionFlag == 0)
-    precondition(ns150gx.replyPayload == Data([2, 0, 0, 0, 0x20, 3, 0x5e, 1, 0]))
+    precondition(ns150gx.replyPayload == Data([2, 0, 0, 0, 0x20, 3, 0x60, 1, 0]))
+    let ns150gxDefault = try PxcConnection.captureConfiguration(ns150gxBody, variant: .ns150gx25)
+    precondition(ns150gxDefault.replyPayload == Data([2, 0, 0, 0, 0x20, 3, 0x5e, 1, 0]))
     precondition(PxcConnection.Variant.ns150gx25.skipsEasyConnDiscovery && PxcConnection.Variant.ns150gx25.usesWakeProbe && PxcConnection.Variant.ns150gx25.respondsToEveryPull)
     let ns150gxTime = try TailingProtocol.object(try PxcConnection.timePayload(now: Date(timeIntervalSince1970: 1_700_000_000), timeZone: TimeZone(secondsFromGMT: 28_800)!))
     precondition((ns150gxTime["time"] as? Int64) == 1_700_000_000_000 || (ns150gxTime["time"] as? Int) == 1_700_000_000_000)
