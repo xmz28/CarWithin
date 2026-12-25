@@ -27,6 +27,8 @@ struct CfmotoProfile: Equatable {
     var packageOverride: String? = nil
     var usesAdvancedEasyConnProfile = false
     var overridesLegacyCaptureSize = false
+    /// 断线后自动重新握手。没有启用的 EasyConn 档位出错后直接结束输出，需要手动重启。
+    var reconnectsAfterDrop = false
 
     static let fiveInch = CfmotoProfile(width: 800, height: 386, fps: 25, bitrate: 2_500_000, label: "春风 5 寸")
     static let sixInch = CfmotoProfile(width: 1024, height: 515, fps: 30, bitrate: 4_500_000, label: "春风 6.2 寸")
@@ -172,7 +174,7 @@ final class CfmotoOutput {
 
         func start() {
             let isVoge250RR = profile.pxcVariant == .voge250RR
-            let isNWT150 = profile.pxcVariant == .nwt150Pro2025
+            let reconnectsAfterDrop = profile.pxcVariant == .nwt150Pro2025 || profile.reconnectsAfterDrop
             report("正在连接\(profile.label)仪表…")
             if onNegotiatedCanvas != nil {
                 onLog("\(profile.label) · 已取得本机 Wi-Fi IPv4，开始连接仪表")
@@ -197,7 +199,7 @@ final class CfmotoOutput {
                             continue
                         }
                     }
-                    if let since = disconnectedSince, profile.pxcVariant.usesWakeProbe || onReconnected != nil || isNWT150 {
+                    if let since = disconnectedSince, profile.pxcVariant.usesWakeProbe || onReconnected != nil || reconnectsAfterDrop {
                         if reconnectExpired(since: since) { break }
                         let current = ReceiverConfiguration.wifiIPv4Address()
                         let retryAddress = profile.pxcVariant.usesWakeProbe
@@ -239,7 +241,7 @@ final class CfmotoOutput {
                         guard active else { break }
                         let size = conn.mediaSize
                         onNegotiatedCanvas?(size)
-                        let recovered = disconnectedSince != nil && (onReconnected != nil || isNWT150)
+                        let recovered = disconnectedSince != nil && (onReconnected != nil || reconnectsAfterDrop)
                         queue.sync {
                             if recovered {
                                 latest = nil
@@ -264,7 +266,7 @@ final class CfmotoOutput {
                         if recovered {
                             onLog("\(profile.label)已重新握手（本机 Wi-Fi \(attemptAddress)），等待新画面")
                             onReconnected?(attemptAddress)
-                            if isNWT150 { requestKeyframe() }
+                            if reconnectsAfterDrop { requestKeyframe() }
                         }
                         if isVoge250RR {
                             try pumpVoge250RR(conn)
@@ -364,7 +366,7 @@ final class CfmotoOutput {
                     } catch {
                         if active {
                             if profile.discoversEasyConn && !profile.pxcVariant.respondsToEveryPull
-                                && profile.pxcVariant != .easyConnLegacy && profile.pxcVariant != .cfmoto800MTX && !isNWT150 {
+                                && profile.pxcVariant != .easyConnLegacy && profile.pxcVariant != .cfmoto800MTX && !reconnectsAfterDrop {
                                 onLog("\(profile.label)输出失败：\(error.localizedDescription)")
                                 break
                             }
