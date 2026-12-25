@@ -92,6 +92,8 @@ final class PxcConnection: @unchecked Sendable {
     private let condition = NSCondition()
     private var resources: [TailingSocket] = []
     private var heartbeatTimers: [ObjectIdentifier: DispatchSourceTimer] = [:]
+    /// 保活连接的名称（CAR_CTRL / CAR_DATA），断线日志用它说明断的是哪一条。
+    private var heartbeatLabels: [ObjectIdentifier: String] = [:]
     private var closed = false
     private var releasingSockets = false
     private var failure: Error?
@@ -515,8 +517,10 @@ final class PxcConnection: @unchecked Sendable {
             if let tailing = error as? TailingError, case .closed = tailing,
                !failOnClose || isClosed { return }
             if !isClosed {
-                let detail = condition.withLock { streamProgress }
-                log("\(dashboard) TCP\(port) 链路中断：\(error.localizedDescription) · \(detail)")
+                let (detail, channel) = condition.withLock {
+                    (streamProgress, heartbeatLabels[ObjectIdentifier(socket)].map { "（\($0)）" } ?? "")
+                }
+                log("\(dashboard) TCP\(port)\(channel) 链路中断：\(error.localizedDescription) · \(detail)")
             }
             condition.lock()
             if p2cChannel === socket { p2cChannel = nil }
@@ -1050,7 +1054,10 @@ final class PxcConnection: @unchecked Sendable {
         }
         condition.lock()
         let shouldStart = !closed && heartbeatTimers[key] == nil
-        if shouldStart { heartbeatTimers[key] = timer }
+        if shouldStart {
+            heartbeatTimers[key] = timer
+            heartbeatLabels[key] = label
+        }
         condition.unlock()
         // 先 resume 再 cancel，避免释放未激活的 dispatch source。
         timer.resume()
@@ -1064,6 +1071,7 @@ final class PxcConnection: @unchecked Sendable {
     private func stopHeartbeat(for socket: TailingSocket) {
         condition.lock()
         let timer = heartbeatTimers.removeValue(forKey: ObjectIdentifier(socket))
+        heartbeatLabels.removeValue(forKey: ObjectIdentifier(socket))
         heartbeatAcknowledged.remove(ObjectIdentifier(socket))
         condition.unlock()
         timer?.cancel()
@@ -1127,6 +1135,7 @@ final class PxcConnection: @unchecked Sendable {
         resources.removeAll()
         let timers = Array(heartbeatTimers.values)
         heartbeatTimers.removeAll()
+        heartbeatLabels.removeAll()
         heartbeatAcknowledged.removeAll()
         condition.broadcast()
         condition.unlock()
