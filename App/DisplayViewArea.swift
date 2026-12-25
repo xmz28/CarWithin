@@ -37,6 +37,8 @@ struct DisplayViewArea: Equatable {
     // Persisted output ID for the 800X Hard instrument, whose own bar covers the bottom 30 pixels.
     private static let kove800XHardOutputID = 46
     private static let cfmoto800NKAdvancedOutputID = 67
+    // The 175V tachometer bar rises about 32 pixels into both bottom corners (measured from a photo).
+    private static let zontes175VOutputID = 75
 
     private static func key(_ output: Int, instrument: String?) -> String {
         "carPlayViewArea.\(output)" + (instrument.map { "." + $0 } ?? "")
@@ -46,6 +48,7 @@ struct DisplayViewArea: Equatable {
         switch output {
         case kove800XHardOutputID: return DisplayViewArea(bottom: 30)
         case cfmoto800NKAdvancedOutputID: return DisplayViewArea(top: 22)
+        case zontes175VOutputID: return DisplayViewArea(bottom: 32)
         default: return .full
         }
     }

@@ -13,7 +13,7 @@ enum MotorcycleProfile: String, CaseIterable {
     case zontes150D
     case cfmoto450MT, cfmoto450NK, cfmoto675NK, cfmoto800NKAdvanced
 
-    case wuyangNWF150, storr500, vogeDS625X, wuyangNWZ150
+    case wuyangNWF150, storr500, vogeDS625X, wuyangNWZ150, zontes175V
 
     enum Transport { case easyConn, yunmo, thinkerRide, shouqu, erya, kove24, kove450RRH264, kove800XEY }
     var transport: Transport {
@@ -33,7 +33,7 @@ enum MotorcycleProfile: String, CaseIterable {
             .benelli552X2024: "24款552x", .benelli552X2024Test2: "24款552x 测试2",
             .benelli552X2025: "25款552x", .benelli552X2026: "26款552x",
             .cfmoto700MT: "春风 700MT-ADV", .cfmoto800MT: "春风 800MT", .cfmoto800MTX: "春风 800MT-X", .cfmoto675SRR: "春风 675SRR",
-            .benelliTRK: "贝纳利 TRK 502/702/702X", .vogeDS800X: "无极 DS800X", .voge250RR: "无极 250RR", .zontes150D: "升仕 150D", .zontes368E: "升仕 368E",
+            .benelliTRK: "贝纳利 TRK 502/702/702X", .vogeDS800X: "无极 DS800X", .voge250RR: "无极 250RR", .zontes150D: "升仕 150D", .zontes175V: "升仕 175V", .zontes368E: "升仕 368E",
             .zontes368G: "升仕 368G", .zontes703RR: "升仕 703RR", .qjSRT550: "钱江 SRT550",
             .kove625X: "凯越 625X", .moriniXCape1200: "摩托莫里尼 X-Cape 1200",
             .kove450Rally: "凯越 450 Rally", .kove800X: "凯越 800X", .shouqu: "首驱4.3寸", .shouqu5: "首驱5寸 H.264", .shouqu5JPEG: "首驱5寸 JPEG", .shouqu62: "首驱6.2寸", .koveInstrument: "凯越仪表",
@@ -108,7 +108,7 @@ enum MotorcycleProfile: String, CaseIterable {
         if self == .wuyangNWF150 { return 600 }
         if self == .storr500 { return 480 }
         if self == .vogeDS625X { return Self.qjSaisai600RS.width }
-        if self == .zontes150D { return 800 }
+        if self == .zontes150D || self == .zontes175V { return 800 }
         if [.benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026].contains(self) { return 800 }
         if self == .cfmoto800MTX { return 672 }
         if self == .wuyangNWG150 || self == .nwt150Pro2025 || self == .wuyangNWZ150 { return 1024 }
@@ -125,7 +125,7 @@ enum MotorcycleProfile: String, CaseIterable {
         if self == .storr500 { return 624 }
         if self == .vogeDS625X { return Self.qjSaisai600RS.height }
         if self == .zontes150D { return 384 }
-        if self == .benelli552X2025 { return 368 }
+        if self == .benelli552X2025 || self == .zontes175V { return 368 }
         if [.benelli552X2024, .benelli552X2024Test2, .benelli552X2026].contains(self) { return 480 }
         if self == .cfmoto800MTX { return 1104 }
         if self == .wuyangNWG150 || self == .wuyangNWZ150 { return 600 }
@@ -181,6 +181,7 @@ enum MotorcycleProfile: String, CaseIterable {
             return CWL("停车后打开仪表的 MotoPlay 手机互联页面，让 iPhone 加入仪表提供的 Wi-Fi，结束官方 App 的投屏，再启动 CarPlay。使用 iPhone 操作，声音走 iPhone 或蓝牙。仅测试仪表热点版本，仪表触控和车把键仍待验证。")
         }
         if self == .zontes150D { return CWL("加入升仕 150D 仪表 Wi-Fi，结束原厂投屏，打开互联页后启动 CarPlay。此实验档仍待实车确认出画。") }
+        if self == .zontes175V { return CWL("停车后打开仪表手机互联页面，让 iPhone 加入仪表 Wi-Fi，结束升仕智能 App 的投屏后，在这里启动 CarPlay。画布为 800×368，底部默认留出 32 像素避开仪表的转速栏，可在「CarPlay 显示区域」调整。仪表断线后会自动重连。此档依据 2026 款实车日志和照片制作，仍待实车验证。") }
         if self == .benelli552X2024 {
             return CWL("552X 24 款通用 PXC 配置，初始画布为 800×480，实际输出尺寸由仪表协商。若无法出画，请选择「24款552x 测试2」。先加入仪表 Wi-Fi 并打开互联页面，再启动 CarPlay。")
         }
@@ -251,6 +252,12 @@ enum MotorcycleProfile: String, CaseIterable {
             return .init(width: width, height: height, fps: 30, bitrate: 3_500_000, label: title,
                          discoversEasyConn: true, pxcVariant: .zontes150D,
                          packageOverride: "net.easyconn.carman.easyride")
+        }
+        if self == .zontes175V {
+            // 仪表与 368G 同为 flavor 65558，需要双通道保活。画布与仪表请求的 800×368 一致，不必逐帧缩放。
+            return .init(width: width, height: height, fps: 30, bitrate: 3_500_000,
+                         label: title, discoversEasyConn: true, pxcVariant: .standardHeartbeat,
+                         reconnectsAfterDrop: true)
         }
         if self == .benelli552X2024 {
             let reference = Self.benelliTRK.pxcProfile

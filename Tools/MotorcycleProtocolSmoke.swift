@@ -39,7 +39,7 @@ final class ThinkerRideBLE {
                          .zontes368E, .zontes368G, .zontes703RR, .qjSRT550, .ns150la, .sundiroNS125LA,
                          .ns150gx25, .wuyangNWG150, .wuyangNWZ150, .nwt150Pro2025, .zongshenRT150E, .ufr150vvl, .qjSaisai600RS, .cfmoto500SR, .vogeSR150C, .voge250RR,
                          .kove800XEasyConn, .kove450RRHighPerf, .benelli552X2024, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .zontes150D,
-                         .cfmoto450MT, .cfmoto450NK, .cfmoto675NK, .cfmoto800NKAdvanced, .wuyangNWF150, .storr500, .vogeDS625X]),
+                         .cfmoto450MT, .cfmoto450NK, .cfmoto675NK, .cfmoto800NKAdvanced, .wuyangNWF150, .storr500, .vogeDS625X, .zontes175V]),
             (.yunmo, [.kove625X, .moriniXCape1200]),
             (.thinkerRide, [.kove450Rally, .kove800X, .kove450R]),
             (.shouqu, [.shouqu, .shouqu5, .shouqu62, .shouqu5JPEG]),
@@ -131,14 +131,23 @@ final class ThinkerRideBLE {
         let storr = MotorcycleProfile.storr500.pxcProfile
         try expect(storr.width == 480 && storr.height == 624 && storr.pxcVariant == .storr500, "STORR500 aligned portrait")
         try expect(MotorcycleProfile.vogeDS625X.pxcProfile.pxcVariant == .qj600RS, "DS625X clock response")
-        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant == .standardHeartbeat } == [.zontes368G, .cfmoto500SR], "dual heartbeat isolated")
-        for model in [MotorcycleProfile.wuyangNWF150, .storr500, .vogeDS625X, .wuyangNWZ150] {
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant == .standardHeartbeat } == [.zontes368G, .cfmoto500SR, .zontes175V], "dual heartbeat isolated")
+        let zontes175 = MotorcycleProfile.zontes175V.pxcProfile
+        try expect(zontes175.width == 800 && zontes175.height == 368 && zontes175.fps == 30 && zontes175.bitrate == 3_500_000
+                   && zontes175.discoversEasyConn && MotorcycleProfile.zontes175V.isExperimental,
+                   "175V canvas matches the 800x368 its dashboard requests")
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.reconnectsAfterDrop } == [.zontes175V],
+                   "opt-in reconnect does not change existing presets")
+        let zontes175Area = DisplayViewArea.load(output: 75, defaults: defaults).rect(width: 800, height: 368)
+        try expect(zontes175Area == DisplayViewArea.Rect(x: 0, y: 0, width: 800, height: 336),
+                   "175V keeps CarPlay above the tachometer bar by default")
+        for model in [MotorcycleProfile.wuyangNWF150, .storr500, .vogeDS625X, .wuyangNWZ150, .zontes175V] {
             try expect(model.isExperimental && !model.title.isEmpty, "new models are experimental")
         }
         let rt150e = MotorcycleProfile.zongshenRT150E.pxcProfile
         try expect(rt150e.width == 480 && rt150e.height == 720 && rt150e.fps == 24 && rt150e.pxcVariant == .ns125la && rt150e.packageOverride == "net.easyconn.carman.easyride", "RT150E portrait PXC settings")
         try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.packageOverride != nil } == [.zongshenRT150E, .ufr150vvl, .zontes150D], "PXC package override limited to the designated profiles")
-        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.cfmoto800MTX, .zontes368G, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .nwt150Pro2025, .zongshenRT150E, .ufr150vvl, .qjSaisai600RS, .cfmoto500SR, .kove800XEasyConn, .voge250RR, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .zontes150D] + motoplay + [.wuyangNWF150, .storr500, .vogeDS625X, .wuyangNWZ150],
+        try expect(MotorcycleProfile.allCases.filter { $0.pxcProfile.pxcVariant != .standard } == [.cfmoto800MTX, .zontes368G, .ns150la, .sundiroNS125LA, .ns150gx25, .wuyangNWG150, .nwt150Pro2025, .zongshenRT150E, .ufr150vvl, .qjSaisai600RS, .cfmoto500SR, .kove800XEasyConn, .voge250RR, .benelli552X2024Test2, .benelli552X2025, .benelli552X2026, .zontes150D] + motoplay + [.wuyangNWF150, .storr500, .vogeDS625X, .wuyangNWZ150, .zontes175V],
                    "only known profiles use nonstandard PXC variants")
         try expect(MotorcycleProfile.cfmoto700MT.autoStartPxcProfile != nil
                    && MotorcycleProfile.benelli552X2025.autoStartPxcProfile == nil
