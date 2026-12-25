@@ -15,6 +15,7 @@ struct CfmotoProfile {
     var packageOverride: String? = nil
     var usesAdvancedEasyConnProfile = false
     var overridesLegacyCaptureSize = false
+    var reconnectsAfterDrop = false
 }
 struct ConfigurationError: Error { let message: String; init(_ message: String) { self.message = message } }
 final class ThinkerRideBLE {

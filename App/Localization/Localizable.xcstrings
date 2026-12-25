@@ -17200,6 +17200,52 @@
         }
       }
     },
+    "升仕 175V": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zontes 175V"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zontes 175V"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "升仕 175V"
+          }
+        }
+      }
+    },
+    "停车后打开仪表手机互联页面，让 iPhone 加入仪表 Wi-Fi，结束升仕智能 App 的投屏后，在这里启动 CarPlay。画布为 800×368，底部默认留出 32 像素避开仪表的转速栏，可在「CarPlay 显示区域」调整。仪表断线后会自动重连。此档依据 2026 款实车日志和照片制作，仍待实车验证。": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "When parked, open the dashboard phone-link page, join the dashboard Wi-Fi on iPhone, stop casting from the Zontes app, then start CarPlay here. The canvas is 800×368. The bottom 32 pixels are left empty by default to clear the dashboard tachometer bar; adjust this under “CarPlay Area”. The connection is restored automatically if the dashboard drops. This preset is based on a log and photo from a 2026 model and still needs an on-vehicle test."
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Da parcheggiato, apri la pagina di collegamento telefono del cruscotto, collega l’iPhone al Wi-Fi del cruscotto, ferma la proiezione dell’app Zontes e avvia CarPlay qui. L’area è 800×368. I 32 pixel inferiori restano vuoti per non finire sotto la barra del contagiri; puoi modificarli in “Area CarPlay”. Se il cruscotto si disconnette, il collegamento riparte da solo. Il profilo si basa su un registro e una foto di un modello 2026 e richiede ancora una prova sul veicolo."
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "停車後打開儀表手機互聯頁面，讓 iPhone 加入儀表 Wi-Fi，結束升仕智能 App 的投屏後，在這裡啟動 CarPlay。畫布為 800×368，底部預設留出 32 像素避開儀表的轉速欄，可在「CarPlay 顯示區域」調整。儀表斷線後會自動重連。此檔依據 2026 款實車日誌和照片製作，仍待實車驗證。"
+          }
+        }
+      }
+    },
     "升仕 368E": {
       "localizations": {
         "en": {
