@@ -119,6 +119,9 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
         return new StreamProfile(592,800,30,2500000,0,Scale.FIT,Codec.H264,80,Transport.KOVE_800X_EY_TCP);
     }
     public static StreamProfile moriniXCape1200(){return yunmo(1024,464);}
+    public static StreamProfile symCruisym250(){
+        return new StreamProfile(800,352,10,1500000,0,Scale.STRETCH,Codec.JPEG,90,Transport.YUNMO_TCP);
+    }
     private static StreamProfile yunmo(int width,int height){
         return new StreamProfile(width,height,10,1500000,0,Scale.FIT,Codec.JPEG,80,Transport.YUNMO_TCP);
     }
@@ -136,9 +139,9 @@ public record StreamProfile(int width, int height, int fps, int bitrate, int rot
             return reportedWidth>=240 && reportedHeight>=240 && reportedWidth<=1920 && reportedHeight<=1080;
         if(transport!=Transport.ZEEHO_TCP) return false;
         if(usesNewZeehoMedia()) return reportedWidth==width && reportedHeight==height;
-        return reportedWidth==1024 && (reportedHeight==480 || reportedHeight==488);
+        return reportedWidth==1024 && (reportedHeight==480 || reportedHeight==484 || reportedHeight==488);
     }
-    public String label(){return transport==Transport.EASYCONN_BLE_TCP?"EasyConn BLE H.264 / TCP":transport==Transport.THINKERRIDE_TCP?"ThinkerRide H.264 / TCP":transport==Transport.ZEEHO_SE_PLUS_TCP?"极核 SE+ 5/5.5 寸 H.264 / TCP":transport==Transport.ZEEHO_AE2_TCP?"极核 AE2 Pro 5 寸 H.264 / TCP":transport==Transport.ZEEHO_TCP?(width==1600?"极核 AE3 / AE3i 5 寸 H.264 / TCP":"极核 6.2 寸 H.264 / TCP"):transport==Transport.TAILING_TCP?"台铃 4.3 寸 JPEG / TCP":codec==Codec.JPEG?"九号 4.3 寸 JPEG（测试）":transport==Transport.KCP?"九号 7 寸 H.264 / KCP（实验）":"九号 H.264";}
+    public String label(){return transport==Transport.EASYCONN_BLE_TCP?"EasyConn BLE H.264 / TCP":transport==Transport.THINKERRIDE_TCP?"ThinkerRide H.264 / TCP":transport==Transport.ZEEHO_SE_PLUS_TCP?"极核 SE+ 5/5.5 寸 H.264 / TCP":transport==Transport.ZEEHO_AE2_TCP?"极核 AE2 Pro 5 寸 H.264 / TCP":transport==Transport.ZEEHO_TCP?(width==1600?"极核 AE3 / AE3i 5 寸 H.264 / TCP":"极核 6.2 寸 H.264 / TCP"):transport==Transport.TAILING_TCP?"台铃 4.3 寸 JPEG / TCP":transport==Transport.YUNMO_TCP?"Yunmo JPEG / TCP":codec==Codec.JPEG?"九号 4.3 寸 JPEG（测试）":transport==Transport.KCP?"九号 7 寸 H.264 / KCP（实验）":"九号 H.264";}
     public String encode(){return width+","+height+","+fps+","+bitrate+","+rotation+","+scale.ordinal()+","+codec.ordinal()+","+jpegQuality+","+transport.ordinal()+(qj550Es?",1":"");}
     public static StreamProfile decode(String text) {
         String[] v=text.split(",");

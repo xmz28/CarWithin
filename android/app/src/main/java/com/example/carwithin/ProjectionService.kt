@@ -405,7 +405,10 @@ class ProjectionService : Service() {
                         connected = route != null && !connecting,
                     )
                 }
-                if (!connecting && route == null) bypassApRoute = false
+                if (!connecting && route == null) {
+                    bypassApRoute = false
+                    pendingProfileApSave = null
+                }
             },
             onRoute = { next ->
                 if (!bypassApRoute || state.value.model != InstrumentModel.IMPORTED) return@ProfileApController
@@ -698,6 +701,7 @@ class ProjectionService : Service() {
             return
         }
         if (bypassApRoute || profileAp.isActive) {
+            pendingProfileApSave = null
             stopOutput()
             bypassApRoute = false
             apRoute = false
@@ -739,6 +743,10 @@ class ProjectionService : Service() {
         val wanted = runCatching { Target(ap.ssid, ap.bssid) }.getOrNull()
         if (wanted == null) {
             mutableState.update { it.copy(connection = "仪表热点名称或 BSSID 无效") }
+            return
+        }
+        if (preset.wifi?.matchesHotspot(wanted.name(), wanted.mac()) == false) {
+            mutableState.update { it.copy(connection = "热点与当前车型预设的配网信息不匹配") }
             return
         }
         if (!validWpa2(passphrase)) {
@@ -793,12 +801,12 @@ class ProjectionService : Service() {
 
     internal fun inspectConnections(tryRememberedAp: Boolean = false, onChecked: (() -> Unit)? = null) {
         val model = state.value.model
-        if (!model.supportsPeer || route != null || state.value.connecting) return
+        if ((!model.supportsPeer && !model.supportsAp) || route != null || state.value.connecting) return
         val id = ++inspection
         val ap = selectedHotspot(model)
         mutableState.update { it.copy(existingPeer = null, hotspot = ap) }
-        p2p.inspect { peer ->
-            if (id != inspection || state.value.model != model || route != null || state.value.connecting) return@inspect
+        fun checked(peer: Target?) {
+            if (id != inspection || state.value.model != model || route != null || state.value.connecting) return
             mutableState.update { it.copy(existingPeer = peer) }
             val remembered = settings.getString("hotspot_" + connectionKey(model), null)
             if (tryRememberedAp && autoOutput && peer == null && ap != null &&
@@ -806,6 +814,7 @@ class ProjectionService : Service() {
                 connectInstrumentAp(ap, instrumentGateway())
             } else onChecked?.invoke()
         }
+        if (model.supportsPeer) p2p.inspect { checked(it) } else checked(null)
     }
 
     internal fun connectInstrumentAp(expected: Hotspot?, gatewayOverride: String? = null) {
@@ -818,7 +827,7 @@ class ProjectionService : Service() {
             ap != expected -> "当前网络已改变，请重新核对热点"
             model.usesNamedAp && ap.ssid == null -> "无法读取热点名，请检查精确位置权限和系统定位开关"
             model.usesNamedAp && !model.matches(ap.ssid) -> "热点名称与所选仪表不符，请核对车型和网络"
-            model.profile?.isZeeho() == true && ap.route.target() == null -> "无法验证热点身份，请检查定位权限或改用 P2P"
+            (model.profile?.isZeeho() == true || model.apOnly) && ap.route.target() == null -> "无法验证热点身份，请检查定位权限"
             !model.acceptsHotspot(ap.ssid, ap.gateway, address) -> "网关不匹配，请核对当前 Wi-Fi 和仪表地址"
             else -> null
         }
@@ -903,8 +912,7 @@ class ProjectionService : Service() {
     internal fun displayArea(model: InstrumentModel) =
         (state.value.imported?.profile?.takeIf { model == InstrumentModel.IMPORTED } ?: requireNotNull(model.profile)).let { profile ->
             val saved = settings.getString("output_area_" + (if (model == InstrumentModel.IMPORTED) state.value.imported?.id else model.name), null)
-            if (saved == null && model == InstrumentModel.KOVE_800X_HARD) OutputDisplayArea(bottom = 30)
-            else OutputDisplayArea.decode(saved)
+            (if (saved == null) defaultOutputDisplayArea(model) else OutputDisplayArea.decode(saved))
                 .bounded(profile.width(), profile.height())
         }
 
@@ -1071,6 +1079,12 @@ class ProjectionService : Service() {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val saved = state.value.imported?.id?.let(::rememberedProfileAp)
             if (saved != null) {
+                val existing = selectedHotspot(model)
+                if (existing != null && existing.ssid == saved.first.ssid &&
+                    existing.bssid.equals(saved.first.bssid, true)) {
+                    connectInstrumentAp(existing, instrumentGateway())
+                    if (route != null) return
+                }
                 val msg = "正在自动连接已记住的仪表热点 · ${saved.first.ssid}"
                 mutableState.update { it.copy(output = msg) }
                 record("CarLife 自动输出 · $msg")
@@ -1097,10 +1111,10 @@ class ProjectionService : Service() {
         }
         mutableState.update { it.copy(output = message) }
         record("CarLife 自动输出 · " + message)
-        if (route == null && !state.value.connecting && model.supportsPeer) {
+        if (route == null && !state.value.connecting && (model.supportsPeer || model.supportsAp)) {
             inspectConnections(tryRememberedAp = true) {
                 val existing = state.value.existingPeer
-                if (autoOutput && target != null && canReconnect) {
+                if (autoOutput && model.supportsPeer && target != null && canReconnect) {
                     if (existing == target) p2p.connect(target, true, true)
                     else if (existing == null && model != InstrumentModel.IMPORTED) p2p.connect(target, true)
                 }
@@ -1134,7 +1148,9 @@ class ProjectionService : Service() {
 
     internal fun stopCarLife() {
         autoBlocked = true
-        source?.let { finishSource(it, "CarLife 已停止") }
+        val session = source
+        if (session != null) finishSource(session, "CarLife 已停止")
+        else if (!state.value.outputRunning && profileAp.isActive) disconnect()
     }
 
     private fun finishSource(session: CarLifeSession, message: String) {
@@ -1150,7 +1166,8 @@ class ProjectionService : Service() {
         if (state.value.connecting) disconnect()
         if (!state.value.testPattern) {
             stopOutput()
-            if (easyConnBleLink != null || state.value.model == InstrumentModel.ZONGSHEN_RC401 && apRoute) disconnect()
+            if (easyConnBleLink != null || profileAp.isActive ||
+                state.value.model == InstrumentModel.ZONGSHEN_RC401 && apRoute) disconnect()
             mutableState.update { it.copy(output = "投屏已停止", outputFailure = null) }
         }
         session.close()
@@ -1239,6 +1256,7 @@ class ProjectionService : Service() {
                     if (output === session) {
                         val message = reason ?: failed ?: "仪表投屏会话已结束"
                         stopOutput(message)
+                        if (profileAp.isActive) disconnect()
                         mutableState.update { it.copy(outputFailure = message) }
                         if (needsVehicleNavigation) {
                             autoOutput = false
@@ -1332,7 +1350,7 @@ class ProjectionService : Service() {
     internal fun stopTest() {
         if (!state.value.testPattern) return
         stopOutput("测试已停止")
-        if (easyConnBleLink != null) disconnect()
+        if (easyConnBleLink != null || profileAp.isActive) disconnect()
         mutableState.update { it.copy(testFinished = true) }
     }
 
@@ -1340,7 +1358,7 @@ class ProjectionService : Service() {
         autoOutput = false
         endVehicleNavigation()
         stopOutput()
-        if (easyConnBleLink != null) disconnect()
+        if (easyConnBleLink != null || profileAp.isActive) disconnect()
     }
 
     private fun endVehicleNavigation() {
@@ -1689,7 +1707,11 @@ class ProjectionService : Service() {
         val link = CarLifeLink(this, requestedWidth, requestedHeight, fps).apply {
             // Xiaomi CarWith announces 4.1 and keeps the media channels closed until the version
             // handshake; OPPO Car+ keeps the verified 4.0 / open-everything-first behaviour.
-            if (host == LocalCarLifeHost.BAIDU_CARLIFE && requested != (848 to 480)) preferExactCanvas()
+            // Hosts whose downstream component is Baidu CarLife map a custom canvas back to 16:9
+            // unless DISABLE_RESOLUTION_OPTION is sent. That need is declared per host as
+            // keepExactCanvas (Xiaomi is covered implicitly by officialDeviceInfo). Protocol dialect
+            // fields stay configured per host below.
+            if (host?.keepExactCanvas == true && requested != (848 to 480)) preferExactCanvas()
             host?.let { configureHost(it.protocolMinor, it.defersChannels, it.officialDeviceInfo) }
         }
         private val surfaceDecoder = SurfaceAvcDecoder(main)
@@ -1784,6 +1806,39 @@ class ProjectionService : Service() {
             } else finishSource(this, reason)
         }
         override fun onDecoderReady(width: Int, height: Int) = Unit
+        private var lastInputTimeout = -10_000L
+        @Volatile private var awaitingRecovery: H264Decoder? = null
+
+        override fun onInputTimeout() {
+            val failed = instrumentDecoder ?: return
+            dispatch {
+                if (failed !== instrumentDecoder) return@dispatch
+                val now = SystemClock.elapsedRealtime()
+                if (output == null || now - lastInputTimeout < 10_000) {
+                    onDecoderError("解码器输入缓冲区超时")
+                    return@dispatch
+                }
+                lastInputTimeout = now
+                record("仪表解码输入超时，保留连接并重建解码器")
+                synchronized(this) {
+                    enableInstrument(false)
+                    enableInstrument(true)
+                    awaitingRecovery = instrumentDecoder
+                }
+                val retry = instrumentDecoder ?: return@dispatch
+                main.postDelayed({
+                    if (source === this && retry === instrumentDecoder && awaitingRecovery === retry) {
+                        receiver.execute { requestFrame() }
+                    }
+                }, 800)
+                main.postDelayed({
+                    if (source === this && retry === instrumentDecoder && awaitingRecovery === retry) {
+                        onDecoderError("仪表解码重建后仍未出画")
+                    }
+                }, 3500)
+            }
+        }
+
         override fun onDecoderError(message: String) {
             val failed = instrumentDecoder
             dispatch {
@@ -1793,7 +1848,13 @@ class ProjectionService : Service() {
             }
         }
 
-        override fun onBitmap(bitmap: Bitmap) = preview.update(bitmap)
+        override fun onBitmap(bitmap: Bitmap) {
+            preview.update(bitmap)
+            if (awaitingRecovery != null) {
+                awaitingRecovery = null
+                dispatch { record("仪表解码重建后已出画") }
+            }
+        }
         override fun onFrameRendered(totalFrames: Long, luminance: Int) = Unit
 
         @Synchronized
@@ -1814,6 +1875,7 @@ class ProjectionService : Service() {
                 if (profile != null) H264Decoder(this, profile.width(), profile.height(), profile.fps() + 2)
                 else H264Decoder(this, 960, 960, 30)
             } else null
+            awaitingRecovery = null
             instrumentWaitingForKey = enabled
             preview.clear()
             if (enabled) receiver.execute { requestFrame() }

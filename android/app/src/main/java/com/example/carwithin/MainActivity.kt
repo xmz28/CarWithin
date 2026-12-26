@@ -144,6 +144,8 @@ private val instrumentBrands = listOf(
         InstrumentModel.CFMOTO_800MT, InstrumentModel.CFMOTO_800MTX, InstrumentModel.CFMOTO_675SRR, InstrumentModel.CFMOTO_500SR,
         InstrumentModel.CFMOTO_450MT, InstrumentModel.CFMOTO_450NK, InstrumentModel.CFMOTO_675NK, InstrumentModel.CFMOTO_800NK_ADVANCED),
     "本田" to listOf(InstrumentModel.HONDA_NS150LA, InstrumentModel.HONDA_NS125LA, InstrumentModel.HONDA_NS150GX, InstrumentModel.HONDA_NWG150, InstrumentModel.HONDA_NWZ150, InstrumentModel.HONDA_NWF150, InstrumentModel.WUYANG_NWT150_PRO_2025),
+    "光阳" to listOf(InstrumentModel.KYMCO_H150),
+    "三阳" to listOf(InstrumentModel.SYM_CRUISYM_250_2026),
     "赛科龙" to listOf(InstrumentModel.ZONGSHEN_RT150E, InstrumentModel.ZONGSHEN_RT250, InstrumentModel.ZONGSHEN_RC401),
     "贝纳利" to listOf(InstrumentModel.BENELLI_TRK, InstrumentModel.BENELLI_552X_2024,
         InstrumentModel.BENELLI_552X_2024_TEST2, InstrumentModel.BENELLI_552X_2025, InstrumentModel.BENELLI_552X_2026),
@@ -1395,42 +1397,44 @@ class MainActivity : ComponentActivity() {
                 Setting(Icons.Outlined.Share, Indigo, "使用本机热点连接仪表", enabled = address.isNotBlank()) {
                     service.connectRc401(address)
                 }
-            } else if (!state.connected && !state.connecting && state.model.supportsPeer) {
-                Setting(Icons.Outlined.Search, Blue, "扫描 P2P 仪表", onClick = ::scan)
-                val current = state.existingPeer
-                if (current != null) {
-                    Rule()
-                    Setting(Icons.Outlined.CheckCircle, Green, current.name(), "已连接",
-                        subtitle = if (!state.model.matchesP2p(current.name(), state.showAllP2pDevices)) "与当前车型不匹配" else null,
-                        enabled = state.model.matchesP2p(current.name(), state.showAllP2pDevices)) {
-                        service.reusePeer(current)
+            } else if (!state.connected && !state.connecting && (state.model.supportsPeer || state.model.supportsAp)) {
+                if (state.model.supportsPeer) {
+                    Setting(Icons.Outlined.Search, Blue, "扫描 P2P 仪表", onClick = ::scan)
+                    val current = state.existingPeer
+                    if (current != null) {
+                        Rule()
+                        Setting(Icons.Outlined.CheckCircle, Green, current.name(), "已连接",
+                            subtitle = if (!state.model.matchesP2p(current.name(), state.showAllP2pDevices)) "与当前车型不匹配" else null,
+                            enabled = state.model.matchesP2p(current.name(), state.showAllP2pDevices)) {
+                            service.reusePeer(current)
+                        }
                     }
-                }
-                val available = state.peers.filter {
-                    !it.deviceAddress.equals(current?.mac(), true) &&
-                        state.model.matchesP2p(it.deviceName, state.showAllP2pDevices)
-                }.distinctBy { it.deviceAddress }.sortedBy { it.deviceName.orEmpty() }
-                available.forEach { device ->
-                    Rule()
-                    Setting(ImageVector.vectorResource(R.drawable.ic_output_screen), Indigo,
-                        device.deviceName.orEmpty().ifBlank { "未命名设备" }, subtitle = device.deviceAddress) {
-                        service.connect(device)
+                    val available = state.peers.filter {
+                        !it.deviceAddress.equals(current?.mac(), true) &&
+                            state.model.matchesP2p(it.deviceName, state.showAllP2pDevices)
+                    }.distinctBy { it.deviceAddress }.sortedBy { it.deviceName.orEmpty() }
+                    available.forEach { device ->
+                        Rule()
+                        Setting(ImageVector.vectorResource(R.drawable.ic_output_screen), Indigo,
+                            device.deviceName.orEmpty().ifBlank { "未命名设备" }, subtitle = device.deviceAddress) {
+                            service.connect(device)
+                        }
                     }
-                }
-                if (current == null && available.isEmpty() && state.connection !in listOf("", "仪表未连接")) {
-                    Hint(if (state.connection == "已完成搜索") "未找到匹配的仪表，可开启下方开关查看其他设备。" else state.connection)
-                }
-                Rule()
-                Setting(Icons.Outlined.Settings, Gray, "显示全部 P2P 设备", trailing = {
-                    Switch(state.showAllP2pDevices, onCheckedChange = service::setShowAllP2pDevices)
-                })
-                if (wifiPermissionDenied) {
-                    Text("请在应用权限中允许附近 Wi-Fi 设备或精确位置，然后重新扫描。",
-                        Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                        color = MaterialTheme.colorScheme.error)
-                    TextButton(onClick = {
-                        open("package:$packageName", android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
-                    }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("打开应用权限设置") }
+                    if (current == null && available.isEmpty() && state.connection !in listOf("", "仪表未连接")) {
+                        Hint(if (state.connection == "已完成搜索") "未找到匹配的仪表，可开启下方开关查看其他设备。" else state.connection)
+                    }
+                    Rule()
+                    Setting(Icons.Outlined.Settings, Gray, "显示全部 P2P 设备", trailing = {
+                        Switch(state.showAllP2pDevices, onCheckedChange = service::setShowAllP2pDevices)
+                    })
+                    if (wifiPermissionDenied) {
+                        Text("请在应用权限中允许附近 Wi-Fi 设备或精确位置，然后重新扫描。",
+                            Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                            color = MaterialTheme.colorScheme.error)
+                        TextButton(onClick = {
+                            open("package:$packageName", android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS)
+                        }, modifier = Modifier.padding(horizontal = 8.dp)) { Text("打开应用权限设置") }
+                    }
                 }
                 if (state.model.supportsAp && (state.imported == null || state.imported.rules != null)) {
                     Rule()
@@ -1576,20 +1580,8 @@ class MainActivity : ComponentActivity() {
                 val name = it.SSID?.takeIf(String::isNotBlank) ?: return@mapNotNull null
                 PanelAp(name, it.BSSID.orEmpty())
             }.distinct()
-            val saved = presetId?.let(service::rememberedProfileAp)
-            val matchedSaved = saved?.let { (savedAp, _) ->
-                names.firstOrNull { it.ssid == savedAp.ssid && it.bssid.equals(savedAp.bssid, true) }
-            }
-            if (matchedSaved != null && saved != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                !state.connected && !state.connecting) {
-                note = "已发现上次记住的热点 ${saved.first.ssid}，正在自动连接…"
-                service.connectProfileAp(saved.first, saved.second, remember = true)
-            } else {
-                note = when {
-                    names.isEmpty() -> "未发现热点，请检查系统定位和 Wi-Fi。"
-                    else -> "请选择自己的仪表热点，长按可复制名称或 MAC 地址。"
-                }
-            }
+            note = if (names.isEmpty()) "未发现热点，请检查系统定位和 Wi-Fi。"
+                else "请选择自己的仪表热点，长按可复制名称或 MAC 地址。"
         }
         if (remembered != null && state.model == InstrumentModel.IMPORTED && state.imported?.rules != null &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !state.connected && !state.connecting) {
@@ -1625,7 +1617,8 @@ class MainActivity : ComponentActivity() {
             visibleNames.forEach { ap ->
                 Rule()
                 val canConfigureInApp = state.model == InstrumentModel.IMPORTED && state.imported?.rules != null &&
-                    runCatching { Target(ap.ssid, ap.bssid) }.isSuccess
+                    runCatching { Target(ap.ssid, ap.bssid) }.isSuccess &&
+                    (wifiProfile == null || wifiProfile.matchesHotspot(ap.ssid, ap.bssid))
                 Setting(
                     icon = Icons.Outlined.Share,
                     accent = Indigo,
@@ -1789,7 +1782,7 @@ class MainActivity : ComponentActivity() {
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                 ) {
-                                    Text("记住密码，下次自动连接", style = MaterialTheme.typography.bodyMedium)
+                                    Text("记住密码，下次启动 CarLife 时连接", style = MaterialTheme.typography.bodyMedium)
                                     Switch(checked = rememberPassword, onCheckedChange = { rememberPassword = it })
                                 }
                                 Button(
@@ -1802,7 +1795,7 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp),
                                 ) { Text("连接此热点") }
                                 Text(
-                                    "通过系统弹窗直连仪表，不切换手机默认上网网络。",
+                                    "通过系统弹窗申请仪表本地网络。部分手机会切换 Wi-Fi，停止投屏时将释放此连接。",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )

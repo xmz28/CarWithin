@@ -331,7 +331,10 @@ final class TailingConnection implements AutoCloseable {
         return new JSONObject().put("displayRotation",mode==2?0:phone[2]).put("width",width).put("height",height)
                 .put("enableAccessibility",false).put("enableAOAHid",false).put("mode",mode).toString();
     }
-    private static JSONObject json(TailingProtocol.Message m)throws Exception{return new JSONObject(new String(m.payload(),StandardCharsets.UTF_8));}
+    private JSONObject json(TailingProtocol.Message m)throws Exception {
+        String payload = TailingProtocol.jsonText(m.payload(), zeeho());
+        return new JSONObject(payload);
+    }
     private String phoneInfo(String huid)throws Exception {
         Cipher rsa=Cipher.getInstance("RSA/ECB/PKCS1Padding");rsa.init(Cipher.ENCRYPT_MODE,keys.getPrivate());
         byte[] identity=huid.getBytes(StandardCharsets.UTF_8);if(identity.length>(profile.usesNewZeehoMedia()?245:117))throw new IOException("仪表身份长度异常");
@@ -762,6 +765,8 @@ final class TailingConnection implements AutoCloseable {
                     if(!instrumentIdentity.equals(new String(rsa.doFinal(echoed),StandardCharsets.UTF_8)))throw new IOException("台铃媒体身份校验失败");
                     int width=profile.adaptiveZeeho()?(dimensions&65535)&~1:profile.width();
                     int height=profile.adaptiveZeeho()?(dimensions>>>16)&~1:profile.height();
+                    if (profile.transport()==StreamProfile.Transport.ZEEHO_TCP &&
+                            !profile.usesNewZeehoMedia() && (dimensions>>>16)==484) height=484;
                     if(mediaStarted.getCount()==0 && (width!=mediaWidth || height!=mediaHeight))
                         throw new IOException(brand()+"仪表在启动后更改媒体尺寸");
                     mediaWidth=width;mediaHeight=height;
