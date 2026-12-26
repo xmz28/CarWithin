@@ -12,6 +12,9 @@ These changes are available in the development source and are not included in th
 - [2026 SYM Husky 150 (experimental)](https://github.com/xmz28/CarWithin/pull/401) uses an 800×352 canvas. Open the dashboard connection screen, read its QR code, join your SmartWF- hotspot in system Wi-Fi settings and confirm it in the app.
 - [Likemoto Gobi 250 (experimental)](https://github.com/xmz28/CarWithin/pull/405) requires P2P pairing on first use. Exit MotoFUN, open the dashboard connection screen, scan for your EASYCONN_5G- device in Output settings and connect before starting CarLife.
 - Swipe left from the middle of the right edge to open the [fullscreen menu](https://github.com/xmz28/CarWithin/pull/371). It offers exit, picture-in-picture on supported devices and stop controls.
+- Experimental NIU NX Wind Pro output uses 800×480 H.264 video based on [#326](https://github.com/xmz28/CarWithin/pull/326). Connect to the vehicle network first. The preset does not provide Wi-Fi passwords, Bluetooth wake-up or factory account pairing. Verify the full name and address before selecting a P2P peer manually.
+- On the Voge SR250GT 2nd Gen Pro 7-inch preset, stop projection and open Settings → Display area to reserve space for dashboard icons at the left and bottom. Adjust the margins or restore defaults as needed. Vehicle warnings remain visible.
+- AMap now recognizes the standalone Baidu CarLife+ presentation display when Android makes it accessible. Check diagnostics for display visibility and app launch restrictions.
 
 ## Android 1.3.0
 

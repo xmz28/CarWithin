@@ -12,6 +12,9 @@ CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手�
 - [三阳哈士奇 150（26 款，实验）](https://github.com/xmz28/CarWithin/pull/401) 使用 800×352 画面。打开仪表互联页，读取二维码，在系统 Wi-Fi 连接自己的 SmartWF- 热点，再回到应用确认。
 - [力刻戈壁 250（实验）](https://github.com/xmz28/CarWithin/pull/405) 首次使用前退出 MotoFUN，打开仪表手机互联页，在「输出设置」扫描 P2P 并选中自己的 EASYCONN_5G- 设备。连上后再启动 CarLife。
 - [全屏菜单](https://github.com/xmz28/CarWithin/pull/371) 从屏幕右边缘中部向左滑出，可退出全屏、切换悬浮窗或停止 CarLife。
+- 小牛 NX 风速 Pro 实验档参考 [#326](https://github.com/xmz28/CarWithin/pull/326)，使用 800×480 H.264 视频。需先能接入车辆投屏网络。预设不提供热点密码、蓝牙唤醒或原厂账号配对。若名称未被识别，请先核实设备完整名称和地址，再手动选择对应的 P2P 设备。
+- 无极 SR250GT 二代 Pro 7 寸可停播后在「设置 → 显示区域」选择「避让左侧和底部指示灯」并应用。按实车需要微调边距，原车告警继续显示。「恢复默认」可还原。
+- 高德完整地图增加独立百度 CarLife+ 显示屏识别。系统未开放显示屏或限制其他应用启动时，诊断日志会提示原因。
 
 ## Android 1.3.0
 
