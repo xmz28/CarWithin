@@ -5,10 +5,11 @@ import com.example.carwithin.InstrumentModel.*
 internal val ProjectionState.canChangeModel get() = !carLifeRunning && !outputRunning
 
 internal val InstrumentModel.p2pOnly get() = supportsVehicleBle || this == TAILING
-internal val InstrumentModel.apOnly get() = this == SYM_CRUISYM_250_2026
+internal val InstrumentModel.usesSymHotspot get() = this == SYM_CRUISYM_250_2026 || this == SYM_HUSKY150_2026
+internal val InstrumentModel.apOnly get() = usesSymHotspot
 internal val InstrumentModel.supportsPeer get() = isInstrument && !usesEasyConnBle && this != ZONGSHEN_RC401 && !apOnly
 internal val InstrumentModel.hasInstrumentQr get() = name.startsWith("CFMOTO_") ||
-    this == ZONGSHEN_RT150E || this == ZXMOTO_820R || this == KOVE_800X_HARD
+    this == ZONGSHEN_RT150E || this == ZXMOTO_820R || this == KOVE_800X_HARD || this == SYM_HUSKY150_2026
 
 internal val InstrumentModel.connectionMethod: String get() = when {
     !isInstrument -> "局域网浏览器"
@@ -32,6 +33,7 @@ internal val InstrumentModel.setup: String get() = when {
     this == ZONGSHEN_RC401 -> "先用原厂应用激活仪表并退出投屏。开启手机个人热点，让仪表加入，再从手机热点设备列表查出仪表的 IPv4 地址。"
     usesEasyConnBle -> "关闭个人热点，打开 Wi-Fi 和蓝牙。在仪表「连接设置 → WIFI连接」页停留，扫描并选择仪表蓝牙，由手机建立 P2P 组。"
     usesThinkerRide -> "先选择仪表蓝牙，再连接仪表网络。启动后按仪表提示确认配对，长按仪表向上键（UP）开启投屏。"
+    this == SYM_HUSKY150_2026 -> "退出三阳原厂应用投屏，保持仪表手机互联页打开。用仪表二维码读取密码，在系统 Wi-Fi 加入自己的 SmartWF- 热点，返回确认当前热点。"
     this == SYM_CRUISYM_250_2026 -> "打开仪表互联页，在系统 Wi-Fi 加入自己的 SmartWF- 仪表热点。返回连接设置，确认使用当前热点，再启动本机 CarLife。"
     this == ZONGSHEN_RT150E -> "打开仪表二维码互联页，等待约 10 秒，退出赛科龙 App。使用热点时核对名称以 ZS_ 开头。"
     this == ZONGSHEN_RT250 -> "在车机打开手机互联，结束原厂投屏。扫描 P2P 仪表，或使用仪表热点。"

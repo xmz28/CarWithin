@@ -99,7 +99,8 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         StreamProfile.easyConn(800, 480, 30, 6000000, StreamProfile.Transport.PXC_LEGACY)),
     KYMCO_H150("光阳 H150（25 款，实验）",
         StreamProfile.easyConn(1600, 700, 30, 4000000, StreamProfile.Transport.NS150GX_TCP)),
-    SYM_CRUISYM_250_2026("三阳 巡弋 250 26 款 7 寸（实验）", StreamProfile.symCruisym250());
+    SYM_CRUISYM_250_2026("三阳 巡弋 250 26 款 7 寸（实验）", StreamProfile.symCruisym250()),
+    SYM_HUSKY150_2026("三阳 哈士奇 150 26 款（实验）", StreamProfile.symHusky150());
 
     val isInstrument get() = profile != null
     val isShouqu get() = this == SHOUQU_43 || this == SHOUQU_FIVE || this == SHOUQU_FIVE_JPEG || this == SHOUQU_62
@@ -112,7 +113,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         this == QJ_SAI_600_RS || this == KOVE_800X_TRAVEL_2023
     val supportsAp get() = (supportsPeer || apOnly) && !p2pOnly
     val apGateway get() = when (this) {
-        SYM_CRUISYM_250_2026 -> null
+        SYM_CRUISYM_250_2026, SYM_HUSKY150_2026 -> null
         HONDA_NWF150 -> "192.168.0.1"
         VOGE_DS625X_2026 -> "192.168.13.1"
         BENELLI_552X_2024_TEST2, BENELLI_552X_2025, BENELLI_552X_2026 -> "192.168.0.1"
@@ -144,7 +145,7 @@ internal enum class InstrumentModel(val title: String, val profile: StreamProfil
         HONDA_NWF150 -> name?.matches(Regex("(?i)NWF150-[A-Za-z0-9]{6}")) == true
         HONDA_NS150LA, HONDA_NS150GX -> name?.startsWith("DIRECT-go-SDH-", ignoreCase = true) == true
         KYMCO_H150 -> name?.matches(Regex("(?i)EASYCONN_5G-[A-Za-z0-9]+")) == true
-        SYM_CRUISYM_250_2026 -> name?.matches(Regex("(?i)SmartWF-[A-Za-z0-9_-]+")) == true
+        SYM_CRUISYM_250_2026, SYM_HUSKY150_2026 -> name?.matches(Regex("(?i)SmartWF-[A-Za-z0-9_-]+")) == true
         HONDA_NS125LA -> name?.startsWith("DIRECT-LA-", ignoreCase = true) == true
         LIKEMOTO -> name?.matches(Regex("(?i)EASYCONN_5G-[A-Za-z0-9]+")) == true
         HONDA_NWG150 -> name?.matches(Regex("(?i)(?:DIRECT-go-)?NWG150-[A-Za-z0-9]{6}")) == true

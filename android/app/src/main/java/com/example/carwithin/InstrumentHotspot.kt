@@ -51,9 +51,9 @@ internal fun instrumentApEndpoint(
 ): Inet4Address? {
     val endpoint = instrumentEndpoint(local, prefix, gateway, dhcp, declared, configured)
     if (endpoint != null) return endpoint
-    // The Cruisym 250 sample uses 192.168.4.1. Only use the documented
+    // These SYM dashboards use 192.168.4.1. Only use the documented
     // address on a matching instrument network without a default route.
-    if (model != InstrumentModel.SYM_CRUISYM_250_2026 || gateway != null ||
+    if (!model.usesSymHotspot || gateway != null ||
         !model.matches(ssid) || hotspotIdentity(ssid, bssid, "192.168.4.1") == null) return null
     return instrumentEndpoint(local, prefix, null, null, null, "192.168.4.1")
 }
