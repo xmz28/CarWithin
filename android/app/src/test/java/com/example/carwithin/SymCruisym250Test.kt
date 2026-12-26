@@ -36,6 +36,12 @@ class SymCruisym250Test {
         assertNull(endpoint(ssid = "home"))
         assertNull(endpoint(mac = null))
         assertNull(endpoint(address = ip("192.168.5.20")))
+        val husky = InstrumentModel.SYM_HUSKY150_2026
+        assertEquals(ip("192.168.4.1"), endpoint(m = husky))
+        assertNull(endpoint(m = husky, ssid = "Home"))
+        assertNull(endpoint(m = husky, mac = null))
+        assertNull(endpoint(m = husky, address = ip("192.168.5.20")))
+        assertEquals(ip("192.168.4.2"), endpoint(m = husky, router = ip("192.168.4.2")))
         assertNull(endpoint(m = InstrumentModel.KOVE_625X))
         assertNull(endpoint(router = ip("192.168.5.1")))
     }

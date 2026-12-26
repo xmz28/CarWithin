@@ -5,6 +5,14 @@
 CarWithin 在同一台 Android 手机上接收系统 CarLife 画面，支持手机预览、触控回传和 Wi-Fi Direct 仪表投屏。
 
 
+## 开发版变更
+
+以下功能在开发分支中，已发布的 1.3.0 安装包不含这些改动。
+
+- [三阳哈士奇 150（26 款，实验）](https://github.com/xmz28/CarWithin/pull/401) 使用 800×352 画面。打开仪表互联页，读取二维码，在系统 Wi-Fi 连接自己的 SmartWF- 热点，再回到应用确认。
+- [力刻戈壁 250（实验）](https://github.com/xmz28/CarWithin/pull/405) 首次使用前退出 MotoFUN，打开仪表手机互联页，在「输出设置」扫描 P2P 并选中自己的 EASYCONN_5G- 设备。连上后再启动 CarLife。
+- [全屏菜单](https://github.com/xmz28/CarWithin/pull/371) 从屏幕右边缘中部向左滑出，可退出全屏、切换悬浮窗或停止 CarLife。
+
 ## Android 1.3.0
 
 停播后打开「设置 → 车型预设」，从文件、GitHub 链接、相机或二维码图片导入。确认来源、车型和版本后保存。在「输出设置」扫描 AP，选择自己的仪表，按预设提示输入密码并在系统中确认连接。可先用动态测试图检查出画。

@@ -115,6 +115,8 @@ internal data class ProjectionState(
     val connected: Boolean = false,
     val connecting: Boolean = false,
     val carLifeRunning: Boolean = false,
+    /** User tapped 启动本机 CarLife before P2P was connected; launch the host once the route is up. */
+    val pendingCarLifeStart: Boolean = false,
     val pictureReady: Boolean = false,
     /** Kept here rather than in the activity, which the system may recreate while the user is in the car host. */
     val fullAmapPending: Boolean = false,
@@ -390,7 +392,8 @@ class ProjectionService : Service() {
             }
             override fun connectionStatus(message: String, connecting: Boolean) {
                 if (apRoute || bypassApRoute || state.value.model.usesEasyConnBle || !state.value.model.isInstrument) return
-                mutableState.update { it.copy(connection = message, connecting = connecting) }
+                mutableState.update { it.copy(connection = message, connecting = connecting,
+                    pendingCarLifeStart = if (!connecting && route == null) false else it.pendingCarLifeStart) }
             }
         })
         profileAp = ProfileApController(
@@ -481,7 +484,21 @@ class ProjectionService : Service() {
         return runCatching { Target(name, mac) }.getOrNull()
     }
 
-    // Only reuse an existing exact match. Never start discovery, create a group or toggle Wi-Fi.
+    internal fun rememberedPeer(model: InstrumentModel = state.value.model): Target? = boundPeer(model)
+
+    /** 力刻档：用记住的 P2P 仪表直接发起连接/复用现有组，省去每次扫描再点选。 */
+    internal fun connectRememberedPeer(launchWhenReady: Boolean = false): Boolean {
+        val model = state.value.model
+        if (model != InstrumentModel.LIKEMOTO || route != null || state.value.connecting) return false
+        val target = boundPeer(model) ?: return false
+        if (!model.matches(target.name())) return false
+        p2p.connect(target, true)
+        if (!state.value.connecting && route == null) return false
+        mutableState.update { it.copy(pendingCarLifeStart = launchWhenReady) }
+        return true
+    }
+
+    // Automatic checks reuse existing groups. Only the opted-in Gobi may reconnect its exact saved peer.
     internal suspend fun instrumentReady(canInspect: Boolean): Boolean {
         val model = state.value.model
         if (!automatic(model) || source != null || output != null || state.value.connecting) return false
@@ -495,6 +512,10 @@ class ProjectionService : Service() {
                 val actual = kotlinx.coroutines.withTimeoutOrNull(1000) { found.await() }
                 if (model != state.value.model || source != null || output != null || route != null ||
                     state.value.connecting || !automatic(model) || autoBlocked) return false
+                if (model == InstrumentModel.LIKEMOTO && found.isCompleted && actual == null && model.matches(peer.name())) {
+                    connectRememberedPeer()
+                    return false
+                }
                 if (actual != null) {
                     if (actual == peer && model.matchesP2p(actual.name(), state.value.showAllP2pDevices))
                         p2p.connect(peer, true, true)
@@ -689,7 +710,7 @@ class ProjectionService : Service() {
         inspection++
         selectedAp = null
         pendingVehicleTarget = null
-        mutableState.update { it.copy(existingPeer = null, hotspot = null, peers = emptyList(), testFinished = false, outputFailure = null) }
+        mutableState.update { it.copy(existingPeer = null, hotspot = null, peers = emptyList(), testFinished = false, outputFailure = null, pendingCarLifeStart = false) }
         val bleLink = easyConnBleLink
         if (bleLink != null) {
             easyConnBleLink = null
@@ -932,6 +953,7 @@ class ProjectionService : Service() {
         if (state.value.testPattern) stopOutput()
         keepRunning()
         rejectedCanvas = null
+        mutableState.update { it.copy(pendingCarLifeStart = false) }
         wantedCanvas = null
         lastResize = -10000L
         autoOutput = withInstrument && state.value.model.isInstrument
@@ -1147,6 +1169,7 @@ class ProjectionService : Service() {
     }
 
     internal fun stopCarLife() {
+        mutableState.update { it.copy(pendingCarLifeStart = false) }
         autoBlocked = true
         val session = source
         if (session != null) finishSource(session, "CarLife 已停止")

@@ -613,9 +613,23 @@ final class TailingConnection implements AutoCloseable {
                         (command & 1)!=0 || high==0x80000000 || high==0x60000000 ||
                         command==0x40010 || command==0x30020 || command==0x30030 ||
                         command==0x30040 || command==0x102b0) continue;
+                    if (profile.likemoto() && (command == 0x20020 || command == 0x20030))
+                        response = likemotoDisplayInfo().toString();
                 }
             }
             sendControl(socket,command+1,replyId,response);
+        }
+    }
+
+    private JSONObject likemotoDisplayInfo() {
+        android.util.DisplayMetrics dm = context.getResources().getDisplayMetrics();
+        int w = dm.widthPixels > 0 ? dm.widthPixels : profile.width();
+        int h = dm.heightPixels > 0 ? dm.heightPixels : profile.height();
+        try {
+            return new JSONObject().put("displayRotation", 0).put("width", w).put("height", h)
+                .put("enableAccessibility", false).put("enableAOAHid", true).put("mode", 2);
+        } catch (org.json.JSONException e) {
+            throw new IllegalStateException(e);
         }
     }
 
