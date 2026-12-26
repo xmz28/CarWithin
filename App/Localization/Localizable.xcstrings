@@ -6533,7 +6533,7 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "App in background senza Picture in Picture né mantenimento attivo. iOS sospenderà l'app; CarPlay fermato"
+            "value": "App in background senza Picture in Picture né mantenimento in background. iOS sospenderà l'app; CarPlay fermato"
           }
         },
         "zh-Hant": {
@@ -9532,7 +9532,7 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "iOS non ha avviato automaticamente Picture in Picture. Controlla l'impostazione di sistema per il PiP automatico"
+            "value": "iOS non ha avviato automaticamente Picture in Picture. Controlla l'impostazione di sistema per l'avvio automatico di Picture in Picture"
           }
         },
         "zh-Hant": {
@@ -25956,7 +25956,7 @@
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Se avvii la proiezione dall'app Ninebot, lasciala in background. Va ancora verificato su ogni modello se l'abbinamento CarWithin possa sostituirla del tutto. Attiva il funzionamento a schermo bloccato e in background prima di cambiare app."
+            "value": "Se avvii la proiezione dall'app Ninebot, lasciala in background. Va ancora verificato su ogni modello se l'abbinamento CarWithin possa sostituirla del tutto. Attiva «Resta attiva a schermo bloccato o in background» prima di cambiare app."
           }
         },
         "zh-Hant": {
