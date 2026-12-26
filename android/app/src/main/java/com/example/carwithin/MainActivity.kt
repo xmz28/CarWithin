@@ -163,6 +163,7 @@ private val instrumentBrands = listOf(
     "本田" to listOf(InstrumentModel.HONDA_NS150LA, InstrumentModel.HONDA_NS125LA, InstrumentModel.HONDA_NS150GX, InstrumentModel.HONDA_NWG150, InstrumentModel.HONDA_NWZ150, InstrumentModel.HONDA_NWF150, InstrumentModel.WUYANG_NWT150_PRO_2025),
     "光阳" to listOf(InstrumentModel.KYMCO_H150),
     "三阳" to listOf(InstrumentModel.SYM_CRUISYM_250_2026, InstrumentModel.SYM_HUSKY150_2026),
+    "小牛" to listOf(InstrumentModel.NIU_NX_PRO),
     "力刻" to listOf(InstrumentModel.LIKEMOTO),
     "赛科龙" to listOf(InstrumentModel.ZONGSHEN_RT150E, InstrumentModel.ZONGSHEN_RT250, InstrumentModel.ZONGSHEN_RC401),
     "贝纳利" to listOf(InstrumentModel.BENELLI_TRK, InstrumentModel.BENELLI_552X_2024,
@@ -977,7 +978,9 @@ class MainActivity : ComponentActivity() {
                                     Group("画面与声音") {
                                         if (service != null && state.model.isInstrument) {
                                             var editingArea by remember(state.model) { mutableStateOf(false) }
-                                            Setting(Icons.Outlined.Build, Gray, "显示区域", enabled = !state.outputRunning) { editingArea = true }
+                                            Setting(Icons.Outlined.Build, Gray, "显示区域",
+                                                subtitle = if (state.model == InstrumentModel.VOGE_SR250GT) "可避让原车指示灯" else null,
+                                                enabled = !state.outputRunning) { editingArea = true }
                                             if (editingArea) OutputDisplayAreaDialog(state.model, service.displayArea(state.model), imported = state.imported,
                                                 dismiss = { editingArea = false }) {
                                                 service.saveDisplayArea(state.model, it)
@@ -2311,21 +2314,28 @@ class MainActivity : ComponentActivity() {
         if (amap.resolveActivity(packageManager) == null) return
         val displays = getSystemService(DisplayManager::class.java)
         val tasks = getSystemService(ActivityManager::class.java)
+        var reason = ""
         repeat(8) {
             if (!fullAmapEnabled || !service.state.value.pictureReady) return
-            // OPPO Car+ names its display Mirage_car_display. Xiaomi CarWith uses com.miui.carlink for the
-            // CarLife picture and com.xiaomi.ucar.minimap for a smaller card, which the size check excludes.
-            val target = displays.displays.singleOrNull {
-                it.name in CAR_DISPLAYS && it.mode.physicalWidth == width && it.mode.physicalHeight == height
+            val screens = displays.displays.mapNotNull { display ->
+                runCatching {
+                    val mode = display.mode
+                    CarDisplay(display.displayId, display.name, mode.physicalWidth, mode.physicalHeight)
+                }.getOrNull()
             }
-            if (target != null) {
-                val id = target.displayId
+            val match = matchCarDisplay(screens, width, height, selectedHost == LocalCarLifeHost.BAIDU_CARLIFE)
+            reason = match.reason
+            val id = match.id
+            if (id != null) {
+                if (!runCatching { tasks.isActivityStartAllowedOnDisplay(this, id, amap) }.getOrDefault(false)) {
+                    service.record("已识别车机显示屏，但系统不允许在此屏幕启动高德")
+                    return
+                }
                 val opened = runCatching {
-                    check(tasks.isActivityStartAllowedOnDisplay(this, id, amap))
                     startActivity(amap, ActivityOptions.makeBasic().setLaunchDisplayId(id).toBundle())
                 }.isSuccess
                 service.record(when {
-                    !opened -> "系统暂未允许在车机显示屏打开高德手机版"
+                    !opened -> "已识别车机显示屏，但高德启动失败"
                     resumeExisting -> "已在车机画面打开高德手机版"
                     else -> "已打开高德手机版 · 搜索目的地后选骑行 → 电动车，或摩托车"
                 })
@@ -2333,7 +2343,7 @@ class MainActivity : ComponentActivity() {
             }
             delay(250)
         }
-        service.record("未识别到与 CarLife 画面匹配的车机显示屏")
+        service.record("无法在车机画面打开高德 · $reason")
     }
 
     /** HyperOS freezes apps a few seconds after screen off unless their battery policy is unrestricted. */
@@ -2358,7 +2368,6 @@ class MainActivity : ComponentActivity() {
 
 private val Blue = UiColor(0xFF317BE6)
 private val Indigo = UiColor(0xFF584CE2)
-private val CAR_DISPLAYS = setOf("Mirage_car_display", "com.miui.carlink")
 private val Orange = UiColor(0xFFB9500D)
 private val Red = UiColor(0xFFBA3650)
 private val Purple = UiColor(0xFF9E33B7)
