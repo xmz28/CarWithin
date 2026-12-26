@@ -1689,7 +1689,11 @@ class ProjectionService : Service() {
         val link = CarLifeLink(this, requestedWidth, requestedHeight, fps).apply {
             // Xiaomi CarWith announces 4.1 and keeps the media channels closed until the version
             // handshake; OPPO Car+ keeps the verified 4.0 / open-everything-first behaviour.
-            if (host == LocalCarLifeHost.BAIDU_CARLIFE && requested != (848 to 480)) preferExactCanvas()
+            // Hosts whose downstream component is Baidu CarLife map a custom canvas back to 16:9
+            // unless DISABLE_RESOLUTION_OPTION is sent. That need is declared per host as
+            // keepExactCanvas (Xiaomi is covered implicitly by officialDeviceInfo). Protocol dialect
+            // fields stay configured per host below.
+            if (host?.keepExactCanvas == true && requested != (848 to 480)) preferExactCanvas()
             host?.let { configureHost(it.protocolMinor, it.defersChannels, it.officialDeviceInfo) }
         }
         private val surfaceDecoder = SurfaceAvcDecoder(main)
