@@ -315,6 +315,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun connectEasyConnBle(device: EasyConnBleLink.Device) {
+        projection?.clearAutoPause()
         val missing = EasyConnBleLink.permissions(scan = false).filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
         if (missing.isEmpty()) projection?.connectEasyConnBle(device) else {
             pendingEasyConnBleConnect = device
@@ -385,6 +386,7 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumed = true
+        ProjectionService.setActivityVisible(true)
         projection?.resumeAntBattery()
         unrestricted = isUnrestricted()
         refreshCarLifeHosts()
@@ -393,6 +395,7 @@ class MainActivity : ComponentActivity() {
 
     private fun refreshCarLifeHosts() {
         installedHosts = LocalCarLifeHost.installed(this)
+        projection?.rememberHost(selectedHost)
         honorAdapterNeedsHost = LocalCarLifeHost.honorAdapterNeedsSeparateHost { name ->
             runCatching { packageManager.getPackageInfo(name, 0) }.isSuccess
         }
@@ -492,6 +495,7 @@ class MainActivity : ComponentActivity() {
         barHandler.removeCallbacksAndMessages(null)
         pendingBar = null
         resumed = false
+        ProjectionService.setActivityVisible(false)
         super.onPause()
     }
 
@@ -1766,12 +1770,16 @@ class MainActivity : ComponentActivity() {
         }
         val profile = state.model.profile
         if (state.model.canProbe || profile?.easyConn() == true) Group("自动化与控制") {
-            if (state.model.canProbe) {
+            if (state.model.canProbe || state.model.usesEasyConnBle) {
                 var automatic by remember(state.model) { mutableStateOf(service.automatic(state.model)) }
                 Setting(Icons.Outlined.PlayArrow, Blue, "仪表应答后启动 CarLife",
-                    subtitle = if (state.model == InstrumentModel.LIKEMOTO)
-                        "仅在首页前台生效：自动连接已记住的仪表，应答后启动 CarLife。手动停止后，可重新打开此开关。"
-                    else "仅在首页前台生效。手动停止后，可重新打开此开关。", trailing = {
+                    subtitle = when {
+                        state.model.usesEasyConnBle ->
+                            "前台后台都生效，但只对已选定的那台亿连仪表起作用：连它蓝牙、握手建组后自动启动 CarLife；蓝牙断且仪表 10930 不应答时自动停止 CarLife。手动停止后自动重连暂停，重新打开此开关恢复。"
+                        state.model == InstrumentModel.LIKEMOTO ->
+                            "仅在首页前台生效：自动连接已记住的仪表，应答后启动 CarLife。手动停止后，可重新打开此开关。"
+                        else -> "仅在首页前台生效。手动停止后，可重新打开此开关。"
+                    }, trailing = {
                         Switch(automatic, { automatic = it; service.setAutomatic(it) })
                     })
             }

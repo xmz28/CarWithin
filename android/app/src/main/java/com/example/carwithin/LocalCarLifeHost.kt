@@ -2,6 +2,7 @@ package com.example.carwithin
 
 import android.app.Activity
 import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 
@@ -28,11 +29,17 @@ internal enum class LocalCarLifeHost(
     BAIDU_CARLIFE("百度 CarLife+", "com.baidu.carlife", keepExactCanvas = true),
     HONOR("荣耀车联（实验）", "com.hihonor.auto");
 
-    fun launch(activity: Activity, log: (String) -> Unit) {
-        fun open(intent: Intent?) = intent != null && runCatching { activity.startActivity(intent) }.isSuccess
+    /**
+     * 拉起车联组件。入参是 Context 而不是 Activity：后台自动连接时就由 Service 自己调，
+     * 不需要把 CarWithin 拿到前台（HyperOS 下要还「后台弹出界面」权限，见 ProjectionService）。
+     */
+    fun launch(context: Context, log: (String) -> Unit) {
+        fun open(intent: Intent?) = intent != null && runCatching {
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }.isSuccess
         fun action(name: String) = open(Intent(name).setPackage(packageName))
         fun component(name: String) = open(Intent().setComponent(ComponentName(packageName, name)))
-        fun menu() = open(activity.packageManager.getLaunchIntentForPackage(packageName))
+        fun menu() = open(context.packageManager.getLaunchIntentForPackage(packageName))
 
         when (this) {
             OPPO -> {

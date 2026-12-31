@@ -124,7 +124,13 @@ final class TailingConnection implements AutoCloseable {
                 listener.log(brand()+" "+port+" 唤醒成功");
                 break;
             } catch (IOException error) {
-                listener.log(brand()+" "+port+" 第 "+attempt+" 次连接失败："+error.getMessage());
+                listener.log(brand()+" 10930 第 "+attempt+" 次连接失败："+error.getMessage());
+                if (error instanceof java.net.NoRouteToHostException
+                        || String.valueOf(error.getMessage()).contains("No route to host")) {
+                    // 本机到仪表的路由都没了：仪表已经退出这个 Wi-Fi Direct 组（或组已失效），
+                    // 再等 4 次 1.2 秒纯属浪费（日志 15:22 就是这样拖到会话判死）。立刻收手，让上层重新建组。
+                    throw new IOException(brand()+" P2P 路由已丢失（No route to host）：仪表已离开该 Wi-Fi Direct 组，需重新建组",error);
+                }
                 if (!profile.easyConn() || closed) throw error;
                 // A valid reverse identity exchange can finish while the wake probe is timing out.
                 if (allowReverse) {
