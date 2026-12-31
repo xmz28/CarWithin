@@ -489,6 +489,18 @@ class ProjectionService : Service() {
             stopOutput()
             stopCarLife()
         }
+        // 由开机广播/仪表蓝牙事件拉起的实例：必须马上前台化，否则 startForegroundService 5 秒内没
+        // startForeground 会被系统判成「服务未转前台」直接崩溃（Android 8+）。
+        // 自动连接开关没开的情况 AutoStartReceiver 根本不会拉起，这里不再二次判断，避免和首页开关打架。
+        if (intent?.action == START_AUTO) {
+            keepRunning()
+            if (!serviceDestroyed && automatic(state.value.model)) {
+                autoPausedForManual = false
+                autoKickRounds = 0
+                autoNextAttemptAt = 0L
+                startAutoKick()
+            }
+        }
         return START_NOT_STICKY
     }
 
@@ -517,6 +529,8 @@ class ProjectionService : Service() {
     /** 连续这么多轮都连不上时不再永久暂停，只把间隔退避到 5 分钟一拍（见 autoRetryDelay）。 */
     private val autoMaxRounds = 6
     private var autoPausedForManual = false
+    /** 「尚未绑定仪表」只提示一次，别每 6 秒刷一条（12-31 日志里自动链路整天静默就是这个分支在 return）。 */
+    private var autoMissingBindHinted = false
     private var autoNextAttemptAt = 0L
     /**
      * CarLife 已停、但仪表那条 P2P 组还留着（日志「亿连链路保留」）。
@@ -566,11 +580,22 @@ class ProjectionService : Service() {
             // 用户主动停止、或刚关掉自动连接：排队中的巡检立刻作废，不许 6 秒后又把 CarLife 拉起来（PR #436 review 第 3 点）。
             if (autoPausedForManual) return
             // 只在「已开启且已绑定仪表」的车型上巡检：没绑定就既不扫也不建网，避免接管原厂应用或其他车辆。
-            val remembered = state.value.easyConnBleDevice
+            // 但内存里的 device 会丢（服务重建/进程重开），丢了就从 prefs 兜底重建一次——
+            // 原来这里直接 return，结果自动连接全天静默空转，只能靠用户手动点一下「重连」（12-31 14:29:17 就是这样）。
+            val remembered = state.value.easyConnBleDevice ?: savedEasyConnBle(state.value.model)?.also { restored ->
+                autoMissingBindHinted = false
+                record("自动连接：内存里没有仪表蓝牙，已按记住的绑定恢复 ${restored.name}（${restored.address}）")
+                mutableState.update { it.copy(easyConnBleDevice = restored) }
+            }
             if (remembered == null) {
+                if (!autoMissingBindHinted) {
+                    autoMissingBindHinted = true
+                    record("自动连接：尚未绑定亿连仪表蓝牙，请在「输出设置」里选定仪表后再开启自动连接")
+                }
                 autoKickRounds = 0
                 return
             }
+            autoMissingBindHinted = false
             if (!EasyConnBleLink.hasPermissions(this@ProjectionService, scan = false)) {
                 record("自动连接：蓝牙权限已撤销，后台巡检暂停（重新授权后自动恢复）")
                 autoKickRounds = 0
@@ -603,20 +628,23 @@ class ProjectionService : Service() {
      * 自动找到仪表蓝牙并直接开始配网。
      * 只认「已绑定的那台仪表」：记住的设备优先；需要换备用 MAC 时，也只接受同一台仪表的地址
      * （DD:…/DC:… 互换位），不再拿扫到的任意 EC_ 广播去建网（PR #436 review 第 3 点）。
+     *
+     * 但「记住的地址直连」在后台成功率极低：12-31 17:43–17:49 自动巡检发起的连接全是
+     * `连接超时 6s`（3 次重试全灭），而用户在前台点一下就通。差别就在扫描——扫描会激活对端的
+     * 可连广播/连接通道。所以现在每轮都先扫一小会儿：扫到就用扫到的地址，扫不到再用记住的地址连。
      */
     private fun autoScanAndConnect(known: EasyConnBleLink.Device?, allowScanFallback: Boolean) {
-        if (known != null && !allowScanFallback) {
-            connectEasyConnBle(known)
-            return
-        }
         if (!EasyConnBleLink.hasPermissions(this, scan = true)) {
             record("自动连接：缺少蓝牙扫描权限，无法自动找仪表")
+            if (known != null) connectEasyConnBle(known)
             return
         }
         val allowed = known?.let { allowedEasyConnAddresses(it) }
         val allowedName = known?.name
         easyConnBleScanner.start()
         val started = android.os.SystemClock.elapsedRealtime()
+        // 有记住的地址：只扫 3 秒（够把对端唤醒），然后照样连记住的那台；没有地址（备用 MAC 轮）才扫满 12 秒。
+        val window = if (known != null && !allowScanFallback) 3_000L else 12_000L
         val check = object : Runnable {
             override fun run() {
                 if (serviceDestroyed) return
@@ -635,13 +663,18 @@ class ProjectionService : Service() {
                 }
                 if (picked != null) {
                     easyConnBleScanner.stop()
-                    record("自动连接：扫到已绑定仪表的备用地址 ${picked.name}（${picked.address}），开始建立连接")
+                    record("自动连接：扫到已绑定仪表的地址 ${picked.name}（${picked.address}），开始建立连接")
                     connectEasyConnBle(picked)
                     return
                 }
-                if (android.os.SystemClock.elapsedRealtime() - started > 12_000L) {
+                if (android.os.SystemClock.elapsedRealtime() - started > window) {
                     easyConnBleScanner.stop()
-                    record("自动连接：12 秒内没扫到已绑定仪表的备用地址，稍后再试（不会接管其他蓝牙设备）")
+                    if (known != null) {
+                        record("自动连接：${window / 1000} 秒内没看到新广播，改用记住的 ${known.name}（${known.address}）直连")
+                        connectEasyConnBle(known)
+                    } else {
+                        record("自动连接：12 秒内没扫到已绑定仪表的备用地址，稍后再试（不会接管其他蓝牙设备）")
+                    }
                     return
                 }
                 main.postDelayed(this, 700L)
@@ -2595,6 +2628,8 @@ class ProjectionService : Service() {
     companion object {
         private const val CHANNEL = "projection"
         private const val STOP = "com.example.carwithin.STOP_PROJECTION"
+        /** 开机/仪表蓝牙连上时由 AutoStartReceiver 拉起：只把服务前台化，真正的连接交给 autoKick。 */
+        internal const val START_AUTO = "com.example.carwithin.AUTO_START"
 
         /** 首页是否在前台：前台时由 MainActivity 拉起车联组件，后台时由 Service 自己拉。 */
         @Volatile
