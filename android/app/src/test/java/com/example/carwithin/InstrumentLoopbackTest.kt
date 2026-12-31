@@ -1,7 +1,9 @@
 package com.example.carwithin
 
 import org.junit.Assert.*
+import org.junit.Assume
 import org.junit.Test
+import java.io.IOException
 import java.net.*
 import java.nio.ByteBuffer
 import java.nio.ByteOrder.LITTLE_ENDIAN
@@ -9,6 +11,17 @@ import java.util.concurrent.*
 
 class InstrumentLoopbackTest {
     private val local = InetAddress.getByName("127.0.0.1") as Inet4Address
+
+    @Test fun pxcAcceptsOnlySelectedInstrumentAddress() {
+        assertTrue(acceptsSelectedInstrument("192.168.50.20", "192.168.50.20"))
+        assertFalse(acceptsSelectedInstrument("192.168.50.21", "192.168.50.20"))
+        assertFalse(acceptsSelectedInstrument("", "192.168.50.20"))
+        assertFalse("blank target must reject reverse connections before resolution",
+            acceptsSelectedInstrument("192.168.50.20", ""))
+        assertFalse("blank target must reject reverse connections before resolution",
+            acceptsSelectedInstrument("192.168.50.20", "   "))
+        assertFalse("an empty remote address is never an instrument", acceptsSelectedInstrument("", ""))
+    }
     private fun server(port: Int) = ServerSocket(port,1,local).apply { soTimeout=4000 }
     private fun connect(port: Int) = Socket(local,port).apply { soTimeout=4000 }
     private fun Socket.read(size: Int) = TailingProtocol.exact(getInputStream(),size)
@@ -59,6 +72,163 @@ class InstrumentLoopbackTest {
         error("未收到 PXC 应答")
     }
 
+    @Test fun vogeNullableManualStartupRejectsReverseBeforeTargetAndSavesResolvedPort() {
+        val resolverEntered = CountDownLatch(1)
+        val resolveGate = CountDownLatch(1)
+        val saved = CopyOnWriteArrayList<Pair<String, Int>>()
+        val session = PxcSession(
+            packageName = "fixture",
+            loadIdentity = { error("无需设备身份") },
+            logger = PxcLog.get(null),
+            manualIp = null,
+            onLog = {},
+            expectedInstrumentAddress = null,
+            resolveTarget = { _, _, _ ->
+                resolverEntered.countDown()
+                resolveGate.await(3, TimeUnit.SECONDS)
+                VogeNetwork.Target("127.0.0.1", 10930, "test")
+            },
+            saveTarget = { host, port -> saved.add(host to port) },
+        )
+        try {
+            server(10930).use { probe ->
+                session.start("127.0.0.1")
+                assertTrue("target resolver did not start", resolverEntered.await(3, TimeUnit.SECONDS))
+                connect(10922).use { control ->
+                    assertEquals("reverse connection must be closed before target resolution",
+                        -1, control.getInputStream().read())
+                }
+                assertFalse(session.isMediaReady())
+                assertEquals("target must still be blank before resolution", "", session.lastTarget())
+                resolveGate.countDown()
+                probe.accept().use { socket ->
+                    socket.soTimeout = 3000
+                    assertEquals(0x70000010, PxcProtocol.readControl(socket.getInputStream()).command)
+                    socket.send(PxcProtocol.buildControl(0x70000011, 0, """{"status":true}""".toByteArray()))
+                }
+                val deadline = System.currentTimeMillis() + 3000
+                while (saved.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(20)
+                assertEquals(listOf("127.0.0.1" to 10930), saved)
+                assertEquals("127.0.0.1", session.lastTarget())
+                connect(10922).use { control ->
+                    control.send(PxcProtocol.buildControl(0x10000))
+                    assertEquals(0x10001, control.pxcReply(auxiliary = false))
+                }
+            }
+        } finally {
+            resolveGate.countDown()
+            session.stop()
+        }
+    }
+
+    @Test fun pxcRejectsIntruderBeforeTargetResolvedThenInstrumentConnects() {
+        val otherDeviceIp = otherDeviceAddress()
+        val resolverEntered = CountDownLatch(1)
+        val resolveGate = CountDownLatch(1)
+        val saved = CopyOnWriteArrayList<Pair<String, Int>>()
+        val data = byteArrayOf(0,0,0,1,0x65,0,0,0)
+        val session = PxcSession(
+            packageName = "fixture",
+            loadIdentity = { error("无需设备身份") },
+            logger = PxcLog.get(null),
+            manualIp = null,
+            onLog = {},
+            expectedInstrumentAddress = null,
+            resolveTarget = { _, _, _ ->
+                resolverEntered.countDown()
+                resolveGate.await(3, TimeUnit.SECONDS)
+                VogeNetwork.Target("127.0.0.1", 10930, "test")
+            },
+            saveTarget = { host, port -> saved.add(host to port) },
+        )
+        try {
+            server(10930).use { probe ->
+                session.start("127.0.0.1")
+                assertTrue("target resolver did not start", resolverEntered.await(3, TimeUnit.SECONDS))
+                assertEquals("target must be unresolved", "", session.lastTarget())
+
+                // Race window: target not resolved yet, so another device reverse-connecting to
+                // 10920 from a second local IPv4 must be closed and never become the video link.
+                Socket(local, 10920, otherDeviceIp, 0).use { intruder ->
+                    intruder.soTimeout = 3000
+                    assertEquals(-1, intruder.getInputStream().read())
+                }
+                assertFalse(session.isMediaReady())
+
+                resolveGate.countDown()
+                probe.accept().use { socket ->
+                    socket.soTimeout = 3000
+                    assertEquals(0x70000010, PxcProtocol.readControl(socket.getInputStream()).command)
+                    socket.send(PxcProtocol.buildControl(0x70000011, 0, """{"status":true}""".toByteArray()))
+                }
+                val deadline = System.currentTimeMillis() + 3000
+                while (saved.isEmpty() && System.currentTimeMillis() < deadline) Thread.sleep(20)
+                assertEquals(listOf("127.0.0.1" to 10930), saved)
+                assertEquals("127.0.0.1", session.lastTarget())
+
+                // Once the target is resolved, only that address is accepted.
+                Socket(local, 10920, otherDeviceIp, 0).use { intruder ->
+                    intruder.soTimeout = 3000
+                    assertEquals(-1, intruder.getInputStream().read())
+                }
+
+                // The resolved dashboard reverse-connects from 127.0.0.1 and the media link works.
+                connect(10922).use { control ->
+                    control.send(PxcProtocol.buildControl(0x10000))
+                    assertEquals(0x10001, control.pxcReply(auxiliary = false))
+                    connect(10921).use { media ->
+                        val config = ByteBuffer.allocate(16).order(LITTLE_ENDIAN).putShort(800).putShort(480).putInt(30).array()
+                        media.send(PxcProtocol.buildAuxiliary(16, 0, config))
+                        assertEquals(17, media.pxcReply(auxiliary = true))
+                        connect(10920).use { video ->
+                            media.send(PxcProtocol.buildAuxiliary(112))
+                            assertEquals(113, media.pxcReply(auxiliary = true))
+                            media.send(PxcProtocol.buildAuxiliary(114))
+                            assertTrue(session.consumeFrameRequest(1500))
+                            assertTrue(session.isMediaReady())
+                            assertTrue(session.consumeFreshIdrResetRequest())
+                            assertEquals(800, session.negotiatedSize().width)
+                            session.sendAnnexB(data)
+                            assertEquals(data.size, ByteBuffer.wrap(video.read(4)).order(LITTLE_ENDIAN).int)
+                            assertArrayEquals(data, video.read(data.size))
+                        }
+                    }
+                }
+            }
+        } finally {
+            resolveGate.countDown()
+            session.stop()
+        }
+    }
+
+    @Test fun vogeListenerBindsSelectedLocalAddressAndProbeUsesIt() {
+        val session = PxcSession(
+            packageName = "fixture",
+            loadIdentity = { error("无需设备身份") },
+            logger = PxcLog.get(null),
+            manualIp = null,
+            onLog = {},
+            expectedInstrumentAddress = null,
+            resolveTarget = { _, _, _ -> VogeNetwork.Target("127.0.0.1", 10930, "test") },
+        )
+        try {
+            server(10930).use { probe ->
+                // Listener and probe both bind the selected local address instead of 0.0.0.0.
+                session.start("127.0.0.1")
+                probe.accept().use { socket ->
+                    socket.soTimeout = 3000
+                    assertEquals("127.0.0.1", socket.inetAddress.hostAddress)
+                    assertEquals(0x70000010, PxcProtocol.readControl(socket.getInputStream()).command)
+                    socket.send(PxcProtocol.buildControl(0x70000011, 0, """{"status":true}""".toByteArray()))
+                }
+                connect(10922).use { control ->
+                    control.send(PxcProtocol.buildControl(0x10000))
+                    assertEquals(0x10001, control.pxcReply(auxiliary = false))
+                }
+            }
+        } finally { session.stop() }
+    }
+
     @Test fun vogeAcceptsOnlyConfiguredMediaAndHandlesNewIdr() {
         val session = PxcSession("fixture",{ error("无需设备身份") },PxcLog.get(null),"127.0.0.1",{})
         val data = byteArrayOf(0,0,0,1,0x65,0,0,0)
@@ -78,6 +248,9 @@ class InstrumentLoopbackTest {
                         media.send(PxcProtocol.buildAuxiliary(16,0,config))
                         assertEquals(17, media.pxcReply(auxiliary = true))
                         connect(10920).use { video ->
+                            // The pure address predicate test above covers the rejected-device
+                            // branch. Keep this live connection open to prove an accepted video
+                            // socket remains usable after that decision.
                             repeat(2) {
                                 media.send(PxcProtocol.buildAuxiliary(112))
                                 assertEquals(113, media.pxcReply(auxiliary = true))
@@ -95,6 +268,104 @@ class InstrumentLoopbackTest {
                 }
             }
         } finally { session.stop() }
+    }
+
+    @Test fun pxcOtherDeviceCannotReplaceVideo() {
+        val otherDeviceIp = otherDeviceAddress()
+        val data = byteArrayOf(0,0,0,1,0x65,0,0,0)
+        val session = PxcSession("fixture",{ error("无需设备身份") },PxcLog.get(null),"127.0.0.1",{},
+            expectedInstrumentAddress = "127.0.0.1")
+        try {
+            server(10930).use { wake ->
+                session.start("127.0.0.1")
+                wake.accept().use {
+                    it.soTimeout = 3000
+                    assertEquals(0x70000010,PxcProtocol.readControl(it.getInputStream()).command)
+                    it.send(PxcProtocol.buildControl(0x70000011,0,"""{"status":true}""".toByteArray()))
+                }
+                connect(10922).use { control ->
+                    control.send(PxcProtocol.buildControl(0x10000))
+                    assertEquals(0x10001, control.pxcReply(auxiliary = false))
+                    connect(10921).use { media ->
+                        val config = ByteBuffer.allocate(16).order(LITTLE_ENDIAN).putShort(800).putShort(480).putInt(30).array()
+                        media.send(PxcProtocol.buildAuxiliary(16,0,config))
+                        assertEquals(17, media.pxcReply(auxiliary = true))
+                        connect(10920).use { video ->
+                            media.send(PxcProtocol.buildAuxiliary(112))
+                            assertEquals(113, media.pxcReply(auxiliary = true))
+                            assertTrue(session.isMediaReady())
+
+                            // A different device reverse-connects to 10920 from a second local IPv4.
+                            // acceptLoop validates the remote address before videoSocket.getAndSet,
+                            // so this socket must be closed without replacing the active video link.
+                            Socket(local, 10920, otherDeviceIp, 0).use { intruder ->
+                                intruder.soTimeout = 3000
+                                assertEquals(-1, intruder.getInputStream().read())
+                            }
+                            assertTrue(session.isMediaReady())
+                            session.sendAnnexB(data)
+                            assertEquals(data.size,ByteBuffer.wrap(video.read(4)).order(LITTLE_ENDIAN).int)
+                            assertArrayEquals(data,video.read(data.size))
+                        }
+                    }
+                }
+            }
+        } finally { session.stop() }
+    }
+
+    private fun otherDeviceAddress(): Inet4Address {
+        val candidates = NetworkInterface.getNetworkInterfaces()?.asSequence().orEmpty()
+            .flatMap { it.inetAddresses.asSequence() }
+            .filterIsInstance<Inet4Address>()
+            .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }
+            .toList()
+        val failures = mutableListOf<String>()
+        for (candidate in candidates) {
+            val probe = probeSourceAddress(candidate)
+            if (probe == candidate.hostAddress) return candidate
+            failures.add("${candidate.hostAddress}: $probe")
+        }
+        Assume.assumeTrue("no usable secondary local IPv4 for other-device reverse connection; " +
+            "candidates=${candidates.map { it.hostAddress }}, probes=[${failures.joinToString("; ")}]",
+            false)
+        throw AssertionError("Assume failed")
+    }
+
+    /** Returns the peer IP seen by a loopback server when connecting bound to [source], or a failure reason. */
+    private fun probeSourceAddress(source: Inet4Address): String {
+        val executor = Executors.newSingleThreadExecutor()
+        try {
+            ServerSocket(0, 1, local).use { probeServer ->
+                probeServer.soTimeout = 1000
+                val accepted = executor.submit(Callable {
+                    try {
+                        probeServer.accept().use { it.inetAddress.hostAddress }
+                    } catch (e: SocketTimeoutException) {
+                        "accept timed out"
+                    } catch (e: IOException) {
+                        "accept failed: ${e.message}"
+                    }
+                })
+                try {
+                    Socket().use { socket ->
+                        socket.soTimeout = 1000
+                        socket.bind(InetSocketAddress(source, 0))
+                        socket.connect(InetSocketAddress(local, probeServer.localPort), 1000)
+                    }
+                } catch (e: IOException) {
+                    accepted.cancel(true)
+                    return "connect failed: ${e.message}"
+                }
+                return try {
+                    accepted.get(1, TimeUnit.SECONDS)
+                } catch (e: TimeoutException) {
+                    accepted.cancel(true)
+                    "accept timed out"
+                }
+            }
+        } finally {
+            executor.shutdownNow()
+        }
     }
 
     @Test fun verifyHeartbeatRequiresRightCounterAndMode() {
