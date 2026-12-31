@@ -699,6 +699,8 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
     }
     private let vehiclePresetStore = VehiclePresetStore()
+    private let declaredJPEGTouchConsentStore = DeclaredJPEGTouchConsentStore()
+    private let declaredJPEGTouchSecretStore = DeclaredJPEGTouchSecretStore()
     private let automaticVehiclePresetUpdate = UISwitch()
     private var vehiclePresetUpdateTask: Task<Void, Never>?
     private static let vehiclePresetAutoUpdateKey = "vehiclePresetAutomaticUpdate"
@@ -2421,6 +2423,14 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         }
         if let importedVehicle, importedVehicle.engine.usesDeclaredProtocol {
             config.declaredProtocolOutput = importedVehicle
+            if let binding = importedVehicle.declaredJPEGTouchBinding {
+                let secret = try? declaredJPEGTouchSecretStore.load(for: importedVehicle.id)
+                config.declaredJPEGTouchGrant = declaredJPEGTouchConsentStore.authorizedGrant(
+                    for: binding,
+                    externalMapEnabled: config.externalMapEnabled,
+                    secret: secret
+                )
+            }
         } else if outputMode == .tailingSeven {
             let target = (tailingSevenAddressField.text ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             config.tailingSevenAddress = target.isEmpty ? PxcConnection.gateway(for: config.address) ?? "192.168.10.1" : target
@@ -2452,6 +2462,7 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
             config.browserAudio = false
             config.externalMapEnabled = false
             config.instrumentTouchEnabled = false
+            config.declaredJPEGTouchGrant = nil
         }
         config.carLifeEnabled = outputMode == .carLife
         let carLifeAddress = (carLifeAddressField.text ?? "").trimmingCharacters(in: .whitespaces)
@@ -5710,6 +5721,8 @@ extension ReceiverViewController {
         do {
             try vehiclePresetStore.remove(id)
             VehiclePreset.clearCanvas(id)
+            try? declaredJPEGTouchConsentStore.remove(presetID: id)
+            try? declaredJPEGTouchSecretStore.remove(for: id)
             reloadVehiclePresets()
             headUnitOutputChanged()
         } catch { alert(CWL("删除失败"), error.localizedDescription) }
@@ -5816,6 +5829,11 @@ extension ReceiverViewController {
             guard let self, !self.running, !self.waitingForNetwork else { return }
             do {
                 try self.vehiclePresetStore.install(package, source: source, updating: ids)
+                for preset in profiles {
+                    if let binding = preset.declaredJPEGTouchBinding {
+                        _ = try? self.declaredJPEGTouchConsentStore.reconcile(binding: binding)
+                    }
+                }
                 self.reloadVehiclePresets()
                 self.headUnitOutputChanged()
             } catch { self.alert(CWL("无法导入"), error.localizedDescription) }
@@ -5875,17 +5893,172 @@ extension ReceiverViewController {
             defaults.set(checked, forKey: Self.vehiclePresetCheckDatesKey)
             if changed {
                 self.reloadVehiclePresets()
+                for entry in self.vehiclePresets {
+                    if let binding = entry.preset.declaredJPEGTouchBinding {
+                        _ = try? self.declaredJPEGTouchConsentStore.reconcile(binding: binding)
+                    }
+                }
                 if !self.running && !self.waitingForNetwork { self.headUnitOutputChanged() }
             }
         }
     }
 
+    private func declaredJPEGTouchPage(for preset: VehiclePreset, binding: DeclaredJPEGTouchBinding) -> SettingsPageController {
+        page(CWL("触控输入（实验）")) { [unowned self] in
+            let editable = !self.running && !self.waitingForNetwork
+            let record = self.declaredJPEGTouchConsentStore.record(for: preset.id)
+            let matchesBinding = record?.matches(binding) == true
+            let isEnabled = matchesBinding && record?.enabled == true
+            let currentPort = record?.inputPort ?? DeclaredJPEGTouchProtocol.defaultInputPort
+            let currentRotation = record?.rotation ?? .degrees0
+            let secret = try? self.declaredJPEGTouchSecretStore.load(for: preset.id)
+
+            let toggle = UISwitch()
+            toggle.isOn = isEnabled
+            toggle.isEnabled = editable
+            toggle.addAction(UIAction { [weak self, weak toggle] _ in
+                guard let self, let toggle else { return }
+                let wantEnabled = toggle.isOn
+                do {
+                    if wantEnabled {
+                        _ = try self.declaredJPEGTouchSecretStore.ensureSecret(for: preset.id)
+                    }
+                    try self.declaredJPEGTouchConsentStore.setOptIn(
+                        binding: binding,
+                        enabled: wantEnabled,
+                        inputPort: currentPort,
+                        rotation: currentRotation
+                    )
+                    (self.settingsNavigation?.topViewController as? SettingsPageController)?.reload()
+                } catch {
+                    toggle.setOn(isEnabled, animated: true)
+                    self.alert(CWL("无法保存触控设置"), error.localizedDescription)
+                }
+            }, for: .valueChanged)
+
+            let rotationMenu = ChoiceMenu(items: DeclaredJPEGTouchRotation.allCases.map { "\($0.degrees)°" })
+            rotationMenu.selectedSegmentIndex = Int(currentRotation.rawValue)
+            rotationMenu.isEnabled = editable
+            rotationMenu.addAction(UIAction { [weak self, weak rotationMenu] _ in
+                guard let self, let rotationMenu,
+                      let next = DeclaredJPEGTouchRotation(rawValue: UInt8(rotationMenu.selectedSegmentIndex)) else { return }
+                do {
+                    try self.declaredJPEGTouchConsentStore.setOptIn(
+                        binding: binding,
+                        enabled: isEnabled,
+                        inputPort: currentPort,
+                        rotation: next
+                    )
+                    (self.settingsNavigation?.topViewController as? SettingsPageController)?.reload()
+                } catch {
+                    self.alert(CWL("无法保存触控设置"), error.localizedDescription)
+                }
+            }, for: .valueChanged)
+
+            var controlRows: [SettingsRow] = [
+                .control(CWL("启用此接收端触控输入"), icon: ("hand.point.up.fill", .systemTeal), toggle)
+            ]
+            if editable {
+                controlRows.append(.action(CWL("触控 TCP 端口"), icon: ("network", .systemBlue), detail: { "\(currentPort)" }) { [weak self] in
+                    self?.promptDeclaredJPEGTouchPort(for: preset, binding: binding, enabled: isEnabled,
+                                                      currentPort: currentPort, rotation: currentRotation)
+                })
+            } else {
+                controlRows.append(.info(CWL("触控 TCP 端口"), "\(currentPort)"))
+            }
+            controlRows.append(.control(CWL("画面旋转"), icon: ("rotate.right", .systemGreen), rotationMenu))
+
+            var authRows: [SettingsRow] = [
+                .info(CWL("密钥指纹"), secret.map(DeclaredJPEGTouchProtocol.secretFingerprint) ?? CWL("尚未生成"))
+            ]
+            if let secret {
+                authRows.append(.action(CWL("复制共享密钥"), icon: ("doc.on.doc", .systemBlue)) { [weak self] in
+                    UIPasteboard.general.string = DeclaredJPEGTouchProtocol.encodeSecretHex(secret)
+                    self?.alert(CWL("已复制共享密钥"), CWL("仅用于此受信任接收端的本地私网认证，请勿公开分享。"))
+                })
+            }
+            if editable {
+                authRows.append(.action(secret == nil ? CWL("生成共享密钥") : CWL("重新生成共享密钥"),
+                                        icon: ("key.fill", .systemOrange), destructive: secret != nil) { [weak self] in
+                    self?.rotateDeclaredJPEGTouchSecret(for: preset)
+                })
+            }
+
+            let boundEndpoint = "\(binding.address) · \(binding.controlPort)/\(binding.videoPort)"
+            var sections: [SettingsSection] = [
+                SettingsSection(CWL("已绑定接收端"),
+                                footer: CWL("导入或更新 .cwprofile 预设不会开启触控输入；若预设地址或端口变更，此开关会自动失效并需重新确认。副屏纯地图模式下自动暂停。"), [
+                    .info(CWL("当前预设"), preset.displayName),
+                    .info(CWL("绑定端点"), boundEndpoint)
+                ]),
+                SettingsSection(CWL("输入参数"), footer: editable ? nil : editingLockedFooter, controlRows),
+                SettingsSection(CWL("对端认证"),
+                                footer: CWL("每条 TCP 触控连接均使用本地钥匙串密钥进行 HMAC-SHA256 双向挑战认证与逐帧校验。"), authRows)
+            ]
+            if record != nil && !matchesBinding {
+                sections.insert(SettingsSection(footer: CWL("预设连接端点已变更，先前的触控授权已自动撤销。核对地址后可重新开启。"), []), at: 0)
+            }
+            return sections
+        }
+    }
+
+    private func promptDeclaredJPEGTouchPort(for preset: VehiclePreset, binding: DeclaredJPEGTouchBinding,
+                                             enabled: Bool, currentPort: UInt16, rotation: DeclaredJPEGTouchRotation) {
+        let prompt = UIAlertController(title: CWL("触控 TCP 端口"),
+                                       message: CWL("请输入 1–65535 范围内的接收端 TCP 端口。"),
+                                       preferredStyle: .alert)
+        prompt.addTextField {
+            $0.keyboardType = .numberPad
+            $0.text = "\(currentPort)"
+            $0.placeholder = "\(DeclaredJPEGTouchProtocol.defaultInputPort)"
+        }
+        prompt.addAction(UIAlertAction(title: CWL("保存"), style: .default) { [weak self, weak prompt] _ in
+            guard let self, let text = prompt?.textFields?.first?.text?.trimmingCharacters(in: .whitespacesAndNewlines),
+                  let port = UInt16(text), port > 0 else {
+                self?.alert(CWL("端口无效"), CWL("请输入 1–65535 范围内的端口。"))
+                return
+            }
+            do {
+                try self.declaredJPEGTouchConsentStore.setOptIn(
+                    binding: binding, enabled: enabled, inputPort: port, rotation: rotation)
+                (self.settingsNavigation?.topViewController as? SettingsPageController)?.reload()
+            } catch {
+                self.alert(CWL("无法保存触控设置"), error.localizedDescription)
+            }
+        })
+        prompt.addAction(UIAlertAction(title: CWL("取消"), style: .cancel))
+        (settingsNavigation?.topViewController ?? self).present(prompt, animated: true)
+    }
+
+    private func rotateDeclaredJPEGTouchSecret(for preset: VehiclePreset) {
+        do {
+            _ = try declaredJPEGTouchSecretStore.rotateSecret(for: preset.id)
+            (settingsNavigation?.topViewController as? SettingsPageController)?.reload()
+        } catch {
+            alert(CWL("无法生成共享密钥"), error.localizedDescription)
+        }
+    }
+
     private func headUnitConnectionSections() -> [SettingsSection] {
         if let importedVehicle {
-            return [SettingsSection(importedVehicle.displayName, [
+            var rows: [SettingsRow] = [
                 .info(CWL("仪表 IP 地址"), importedVehicle.address),
                 .note(importedVehicle.engine.usesDeclaredProtocol ? tailingStatus : ninebotStatus)
-            ])]
+            ]
+            if let binding = importedVehicle.declaredJPEGTouchBinding, !binding.usesH264 {
+                rows.append(.page(CWL("触控输入（实验）"), icon: ("hand.point.up.fill", .systemTeal), detail: { [unowned self] in
+                    let secret = try? self.declaredJPEGTouchSecretStore.load(for: importedVehicle.id)
+                    if let grant = self.declaredJPEGTouchConsentStore.authorizedGrant(
+                        for: binding, externalMapEnabled: false, secret: secret
+                    ) {
+                        return "TCP \(grant.inputPort) · \(grant.rotation.degrees)°"
+                    }
+                    return CWL("关闭")
+                }) { [unowned self] in
+                    self.declaredJPEGTouchPage(for: importedVehicle, binding: binding)
+                })
+            }
+            return [SettingsSection(importedVehicle.displayName, rows)]
         }
         switch outputMode {
         case .declaredProtocol: return []

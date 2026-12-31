@@ -200,6 +200,40 @@ final class NativeReceiver {
     /// BMS updates are serialized with output startup; CoreGraphics images are
     /// immutable and reused by the instrument encoder until the next update.
     private let declaredJPEG = DeclaredJPEGOutput()
+    private let declaredJPEGTouch = DeclaredJPEGTouchInput()
+    private var declaredDisplay: DeclaredJPEGProtocol.Display?
+    private var declaredTouchConfiguration: ReceiverConfiguration?
+
+    private func startDeclaredJPEGTouchIfReady(run: UUID) {
+        guard self.generation == run,
+              let config = self.declaredTouchConfiguration,
+              let preset = config.declaredProtocolOutput,
+              preset.engine == .declaredJPEGV1,
+              preset.protocolRules?.usesH264 != true,
+              !config.externalMapEnabled,
+              let grant = config.declaredJPEGTouchGrant,
+              grant.presetID == preset.id,
+              grant.address == preset.address,
+              let display = self.declaredDisplay,
+              let size = self.displaySize,
+              let geometry = DeclaredJPEGTouchGeometry(
+                  outputWidth: display.width,
+                  outputHeight: display.height,
+                  sourceWidth: size.width,
+                  sourceHeight: size.height,
+                  rotation: grant.rotation
+              ) else { return }
+        self.declaredJPEGTouch.start(
+            grant: grant,
+            geometry: geometry,
+            onTouch: { [weak self] points in
+                self?.touches(source: "declared-jpeg", points, run: run)
+            },
+            onLog: { [weak self] message in
+                self?.log(message)
+            }
+        )
+    }
 
     func setBMSOverlay(_ image: CGImage?, configuration: ANTBMSCardConfiguration) {
         queue.async { [weak self] in
@@ -350,7 +384,14 @@ final class NativeReceiver {
                         self?.onTailingState?(message)
                     },
                     keyframe: { [weak self] in self?.requestKeyFrame(reason: CWL("自定义仪表协议")) },
-                    negotiated: preset.negotiatesCanvas ? resolved : nil)
+                    negotiated: preset.negotiatesCanvas ? resolved : nil,
+                    onDisplayReady: { [weak self] display in
+                        self?.queue.async { [weak self] in
+                            guard let self, self.generation == run else { return }
+                            self.declaredDisplay = display
+                            self.startDeclaredJPEGTouchIfReady(run: run)
+                        }
+                    })
                 if preset.negotiatesCanvas { return }
             }
             begin(configuration)
@@ -484,6 +525,8 @@ final class NativeReceiver {
                 }
             }
             self.displaySize = (configuration.width, configuration.height)
+            self.declaredTouchConfiguration = configuration
+            self.startDeclaredJPEGTouchIfReady(run: self.generation)
             self.videoOutput.onTouches = { [weak self] source, points in
                 if !configuration.externalMapEnabled { self?.touches(source: source, points) }
             }
@@ -1186,6 +1229,9 @@ final class NativeReceiver {
         eylink.stop()
         tailing.stop()
         tailingSeven.stop()
+        declaredJPEGTouch.stop()
+        declaredDisplay = nil
+        declaredTouchConfiguration = nil
         declaredJPEG.stop()
         zxmoto.stop()
         carLinkDirect.stop()

@@ -54,6 +54,8 @@ struct ReceiverConfiguration {
     var eylinkAddress: String?
     var eylinkProfile: EylinkProfile?
     var declaredProtocolOutput: VehiclePreset?
+    /// Local opt-in touch input grant bound to the selected declared-jpeg-v1 receiver; never populated from .cwprofile.
+    var declaredJPEGTouchGrant: DeclaredJPEGTouchGrant?
     var ninebotAddress: String?
     var ninebotMode: NinebotOutput.Mode = .fiveInch
     var tailingAddress: String?

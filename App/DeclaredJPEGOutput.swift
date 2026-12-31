@@ -17,14 +17,16 @@ final class DeclaredJPEGOutput {
 
     func start(local: String, preset: VehiclePreset, state: @escaping (String) -> Void,
                keyframe: @escaping () -> Void,
-               negotiated: ((DeclaredJPEGProtocol.Display?) -> Void)? = nil) {
+               negotiated: ((DeclaredJPEGProtocol.Display?) -> Void)? = nil,
+               onDisplayReady: ((DeclaredJPEGProtocol.Display) -> Void)? = nil) {
         stop()
         guard let rules = preset.protocolRules, let controlPort = preset.controlPort,
               let videoPort = preset.videoPort else { return }
         let next = Session(passthrough: rules.passthroughH264 == true, state: state, keyframe: keyframe)
         session = next
         next.setBMSOverlay(overlay, configuration: overlayConfiguration)
-        next.connect(local: local, target: preset.address, control: controlPort, video: videoPort, rules: rules, negotiated: negotiated)
+        next.connect(local: local, target: preset.address, control: controlPort, video: videoPort,
+                     rules: rules, negotiated: negotiated, onDisplayReady: onDisplayReady)
     }
 
     func append(_ data: Data, codec: VideoCodec, keyframe: Bool) {
@@ -78,7 +80,8 @@ final class DeclaredJPEGOutput {
         }
 
         func connect(local: String, target: String, control: UInt16, video: UInt16, rules: DeclaredJPEGProtocol,
-                     negotiated: ((DeclaredJPEGProtocol.Display?) -> Void)?) {
+                     negotiated: ((DeclaredJPEGProtocol.Display?) -> Void)?,
+                     onDisplayReady: ((DeclaredJPEGProtocol.Display) -> Void)? = nil) {
             queue.async { [self] in
                 guard lock.withLock({ active }) else { return }
                 // Only reopen a fixed-canvas TCP/UDP pair. Dynamic canvases are
@@ -97,7 +100,7 @@ final class DeclaredJPEGOutput {
                             return
                         }
                         self.connect(local: current, target: target, control: control, video: video,
-                                     rules: rules, negotiated: nil)
+                                     rules: rules, negotiated: nil, onDisplayReady: onDisplayReady)
                     }
                 }
                 report(CWL("正在连接自定义协议仪表…"))
@@ -125,6 +128,7 @@ final class DeclaredJPEGOutput {
                     report(rules.udpControl == true
                         ? CWL("仪表 UDP 已就绪，等待应答 · {1}", [dimensions])
                         : CWL("仪表已连接 · {1}", [dimensions]))
+                    onDisplayReady?(display)
                     negotiated?(display)
                     keyframe()
                 } catch {
