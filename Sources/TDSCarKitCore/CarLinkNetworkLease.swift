@@ -44,4 +44,14 @@ public enum CarLinkWiFiProvisioning {
               let entitlements = dictionary["Entitlements"] as? [String: Any] else { return nil }
         return entitlements["com.apple.developer.networking.HotspotConfiguration"] as? Bool ?? false
     }
+
+    public static func allowsWiFiInformation(profile: Data) -> Bool? {
+        guard profile.count <= 2 * 1024 * 1024,
+              let start = profile.range(of: Data("<?xml".utf8)),
+              let end = profile.range(of: Data("</plist>".utf8), in: start.lowerBound..<profile.endIndex),
+              let object = try? PropertyListSerialization.propertyList(from: profile[start.lowerBound..<end.upperBound], options: [], format: nil),
+              let dictionary = object as? [String: Any],
+              let entitlements = dictionary["Entitlements"] as? [String: Any] else { return nil }
+        return entitlements["com.apple.developer.networking.wifi-info"] as? Bool ?? false
+    }
 }

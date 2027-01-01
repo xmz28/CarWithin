@@ -47,6 +47,13 @@ final class BackgroundKeepAlive {
     private var player: AVAudioPlayer?
     private var observers: [NSObjectProtocol] = []
     private var watchdog: Timer?
+    private var delayedStop: Timer?
+    private var sessionEndedAt: TimeInterval?
+    var onDelayedStop: (() -> Void)?
+    var delayExpired: Bool {
+        guard let delayedStop else { return false }
+        return delayedStop.fireDate <= Date()
+    }
     private var restarts = 0
     private(set) var isRunning = false
     var isPlaying: Bool { player?.isPlaying == true }
@@ -65,6 +72,8 @@ final class BackgroundKeepAlive {
     @discardableResult
     func start() -> Bool {
         guard !audioBusy() else { return false }
+        if delayedStop != nil { onLog?("后台保持：会话启动，取消延时关闭") }
+        cancelDelayedStop()
         if isRunning {
             // A route change can stop playback just before the app is suspended.
             // Do not wait for the two-second watchdog after leaving the foreground.
@@ -97,11 +106,41 @@ final class BackgroundKeepAlive {
         return true
     }
 
+    func stopAfterSession(minutes: Int) {
+        if sessionEndedAt == nil { sessionEndedAt = ProcessInfo.processInfo.systemUptime }
+        guard isRunning, minutes > 0 else { stop(); return }
+        updateDelayedStop(minutes: minutes)
+    }
+
+    func updateDelayedStop(minutes: Int) {
+        guard let sessionEndedAt else { return }
+        delayedStop?.invalidate()
+        let remaining = Double(minutes) * 60 - (ProcessInfo.processInfo.systemUptime - sessionEndedAt)
+        guard remaining > 0 else { stop(); return }
+        let deadline = Date(timeIntervalSinceNow: remaining).formatted(date: .omitted, time: .standard)
+        onLog?("后台保持：延时关闭设为 " + String(minutes) + " 分钟，预计关闭时间 " + deadline)
+        let timer = Timer(timeInterval: remaining, repeats: false) { [weak self] _ in
+            self?.onLog?("后台保持：延时到期，执行关闭")
+            self?.stop()
+        }
+        delayedStop = timer
+        RunLoop.main.add(timer, forMode: .common)
+    }
+
+    private func cancelDelayedStop() {
+        delayedStop?.invalidate()
+        delayedStop = nil
+        sessionEndedAt = nil
+    }
+
     #if DEBUG
     func pauseForLab() { player?.pause() }
     #endif
 
     func stop() {
+        let endingDelay = sessionEndedAt != nil
+        cancelDelayedStop()
+        if endingDelay { onDelayedStop?() }
         guard isRunning else { return }
         isRunning = false
         Self.setHolding(false)

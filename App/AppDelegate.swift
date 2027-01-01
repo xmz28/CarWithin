@@ -38,6 +38,18 @@ struct StopCarPlayIntent: AppIntent {
 }
 
 @available(iOS 16.0, *)
+struct RecoverDisconnectedCarPlayIntent: AppIntent {
+    static let title: LocalizedStringResource = "断联恢复"
+    static let openAppWhenRun = false
+
+    @MainActor
+    func perform() async throws -> some IntentResult {
+        SceneDelegate.deliverRecoveryShortcut()
+        return .result()
+    }
+}
+
+@available(iOS 16.0, *)
 struct CarWithinShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
         AppShortcut(intent: StartLocalCarPlayIntent(), phrases: [
@@ -46,6 +58,9 @@ struct CarWithinShortcuts: AppShortcutsProvider {
         AppShortcut(intent: StopCarPlayIntent(), phrases: [
             "\(.applicationName) 停止 CarPlay"
         ], shortTitle: "停止 CarPlay", systemImageName: "stop.fill")
+        AppShortcut(intent: RecoverDisconnectedCarPlayIntent(), phrases: [
+            "\(.applicationName) 断联恢复"
+        ], shortTitle: "断联恢复", systemImageName: "arrow.clockwise.circle.fill")
     }
 }
 #endif
@@ -65,12 +80,19 @@ final class SceneDelegate: UIResponder, UIWindowSceneDelegate {
     private weak var receiverController: ReceiverViewController?
     private static var pendingProjection: ReceiverViewController.ProjectionCommand?
 
-    static func routeProjection(_ command: ReceiverViewController.ProjectionCommand) {
-        // An intent can execute while Shortcuts is bringing the single main scene forward.
-        let receiver = UIApplication.shared.connectedScenes.compactMap {
+    private static var existingReceiver: ReceiverViewController? {
+        UIApplication.shared.connectedScenes.compactMap {
             ($0.delegate as? SceneDelegate)?.receiverController
         }.first
-        if let receiver {
+    }
+
+    static func deliverRecoveryShortcut() {
+        existingReceiver?.receiveRecoveryShortcut()
+    }
+
+    static func routeProjection(_ command: ReceiverViewController.ProjectionCommand) {
+        // An intent can execute while Shortcuts is bringing the single main scene forward.
+        if let receiver = existingReceiver {
             receiver.handleProjectionCommand(command)
         } else {
             // A background stop with no scene cancels a queued start; never replay it on a later launch.

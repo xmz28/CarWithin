@@ -2,6 +2,48 @@ import XCTest
 @testable import TDSCarKitCore
 
 final class WiFiStartupTests: XCTestCase {
+    func testPowerStopSkipsOldLeaseButAcceptsSameAddressAfterLoss() {
+        let ip = "192.168.1.21"
+        var session = DisconnectRecoverySession()
+        session.manualStart()
+        session.powerStopped(address: ip)
+        XCTAssertTrue(session.started)
+        XCTAssertFalse(session.accepts(address: ip))
+        XCTAssertFalse(session.accepts(address: ip))
+        XCTAssertFalse(session.accepts(address: nil))
+        XCTAssertTrue(session.accepts(address: ip))
+        XCTAssertFalse(session.waitingAfterPowerStop)
+        XCTAssertTrue(session.accepts(address: ip))
+    }
+
+    func testPowerStopDoesNotRequireNewAddressAfterChargingReturns() {
+        let ip = "192.168.1.21"
+        var session = DisconnectRecoverySession()
+        session.manualStart()
+        session.powerStopped(address: ip)
+        session.clearPowerStop()
+        XCTAssertTrue(session.accepts(address: ip))
+        session.powerStopped(address: ip)
+        XCTAssertTrue(session.accepts(address: "192.168.1.23"))
+        session.powerStopped(address: nil)
+        XCTAssertFalse(session.accepts(address: nil))
+        XCTAssertTrue(session.accepts(address: ip))
+    }
+
+    func testPowerEventsCannotCreateOrReviveAManualSession() {
+        var session = DisconnectRecoverySession()
+        session.powerStopped(address: nil)
+        XCTAssertFalse(session.waitingAfterPowerStop)
+        XCTAssertFalse(session.accepts(address: "192.168.1.21"))
+        session.manualStart()
+        session.powerStopped(address: "192.168.1.21")
+        session.manualStart()
+        XCTAssertFalse(session.waitingAfterPowerStop)
+        session = DisconnectRecoverySession()
+        session.clearPowerStop()
+        XCTAssertFalse(session.started)
+    }
+
     func testColdStartAndSubsequentNetworkChanges() {
         var state = WiFiStartupStability()
         let ip = "192.168.1.21"

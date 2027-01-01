@@ -53,6 +53,42 @@ final class WiFiStartup {
     }
 }
 
+// A power stop ends projection, not the driver's request to recover. Ignore
+// the old lease until Wi-Fi drops, the address changes or power returns.
+struct DisconnectRecoverySession {
+    private(set) var started = false
+    private(set) var waitingAfterPowerStop = false
+    private var oldAddress: String?
+
+    mutating func manualStart() {
+        self = Self()
+        started = true
+    }
+
+    mutating func powerStopped(address: String?) {
+        guard started else { return }
+        waitingAfterPowerStop = true
+        oldAddress = address
+    }
+
+    mutating func clearPowerStop() {
+        waitingAfterPowerStop = false
+        oldAddress = nil
+    }
+
+    mutating func accepts(address: String?) -> Bool {
+        guard started else { return false }
+        guard waitingAfterPowerStop else { return true }
+        guard let address else {
+            oldAddress = nil
+            return false
+        }
+        guard address != oldAddress else { return false }
+        clearPowerStop()
+        return true
+    }
+}
+
 // On cancellation DHCP may not yet have assigned an endpoint to suppress.
 // Transfer the stop to the first endpoint on this output, then let normal
 // per-endpoint suppression handle future ticks.

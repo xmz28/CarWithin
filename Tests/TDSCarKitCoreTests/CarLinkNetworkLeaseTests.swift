@@ -43,6 +43,16 @@ final class CarLinkNetworkLeaseTests: XCTestCase {
         }
     }
 
+    func testWiFiInformationIsIndependentOfHotspotConfiguration() throws {
+        for allowed in [false, true] {
+            let entries = ["com.apple.developer.networking.wifi-info": allowed,
+                           "com.apple.developer.networking.HotspotConfiguration": !allowed]
+            let xml = try PropertyListSerialization.data(fromPropertyList: ["Entitlements": entries], format: .xml, options: 0)
+            XCTAssertEqual(CarLinkWiFiProvisioning.allowsWiFiInformation(profile: xml), allowed)
+        }
+        XCTAssertNil(CarLinkWiFiProvisioning.allowsWiFiInformation(profile: Data()))
+    }
+
     func testUnknownProfileDoesNotClaimCapability() {
         XCTAssertNil(CarLinkWiFiProvisioning.allowsHotspotConfiguration(profile: Data()))
         XCTAssertNil(CarLinkWiFiProvisioning.allowsHotspotConfiguration(profile: Data(repeating: 0, count: 2 * 1024 * 1024 + 1)))

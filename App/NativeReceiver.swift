@@ -8,6 +8,7 @@ import TDSCarKitCore
 /// All listener/session state is confined to queue. UI callbacks are always main-thread.
 final class NativeReceiver {
     private let queue = DispatchQueue(label: "TDSCarKit.receiver")
+    private let listenerShutdown = DispatchGroup()
     private var listener: NWListener?
     private var connections: [UUID: NWConnection] = [:]
     private var sessions: [UUID: SessionState] = [:]
@@ -771,8 +772,15 @@ final class NativeReceiver {
                 candidate.service = NWListener.Service(name: configuration.name, type: "_airplay._tcp", txtRecord: NWTXTRecord(txt))
                 candidate.serviceRegistrationUpdateHandler = { [weak self] change in self?.log(CWL("Bonjour 注册状态：{1}", [String(describing: change)])) }
             }
+            listenerShutdown.enter()
+            var awaitingTermination = true // Handler runs on the receiver queue.
             listener = candidate
-            candidate.stateUpdateHandler = { [weak self, weak candidate] state in
+            candidate.stateUpdateHandler = { [weak self, weak candidate, listenerShutdown] state in
+                switch state {
+                case .cancelled, .failed:
+                    if awaitingTermination { awaitingTermination = false; listenerShutdown.leave() }
+                default: break
+                }
                 guard let self, let candidate, self.generation == generation, self.listener === candidate else { return }
                 switch state {
                 case .ready:
@@ -994,7 +1002,39 @@ final class NativeReceiver {
         }
     }
 
-    func stop() { queue.async { [weak self] in self?.stopOnQueue() } }
+    func projectionIssue() -> String? {
+        queue.sync {
+            guard !instrumentVideoStale else { return "仪表视频源已停滞" }
+            if dashboard?.style.standalone == true {
+                guard let frame = lastInstrumentVideoAt, ProcessInfo.processInfo.systemUptime - frame < 10 else {
+                    return "独立画面尚未就绪或已停滞"
+                }
+            } else {
+                guard let media = activeMedia else { return "无媒体会话" }
+                guard media.hasEventChannel else { return "事件通道已断开" }
+                guard media.hasProjectedVideoConnection else { return "视频通道未连接" }
+                guard let frame = media.projectedVideo.lastFrame else { return "尚未收到视频帧" }
+                guard ProcessInfo.processInfo.systemUptime - frame < 10 else { return "10 秒无新视频帧" }
+            }
+            for output in [motorcyclePXC, cfmoto5, cfmoto62] {
+                if let sending = output.activeSessionSendingVideo {
+                    return sending ? nil : "PXC 连接中断或 10 秒内未写入视频"
+                }
+            }
+            return nil
+        }
+    }
+
+    func afterListenerShutdown(_ completion: @escaping () -> Void) {
+        queue.async { [self] in listenerShutdown.notify(queue: .main, execute: completion) }
+    }
+
+    func stop(completion: (() -> Void)? = nil) {
+        queue.async { [self] in
+            stopOnQueue()
+            if let completion { listenerShutdown.notify(queue: .main, execute: completion) }
+        }
+    }
     private var activeMedia: CarPlayMediaSession? { sessions.values.first(where: { $0.media != nil })?.media }
     private func handleInstrumentTouch(_ points: [InstrumentTouchPoint], run: UUID) {
         let snapshot = points.map { TouchPoint(id: $0.id, x: $0.x, y: $0.y) }

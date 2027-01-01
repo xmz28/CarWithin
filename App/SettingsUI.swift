@@ -191,7 +191,7 @@ struct SettingsRow {
     }
 
     /// "Title ............ [text field]" as a full-width row.
-    static func field(_ title: String, _ field: UITextField, placeholder: String? = nil) -> Self {
+    static func field(_ title: String, icon: (symbol: String, color: UIColor)? = nil, _ field: UITextField, placeholder: String? = nil) -> Self {
         let label = UILabel(); label.text = title
         label.setContentHuggingPriority(.required, for: .horizontal)
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -204,6 +204,19 @@ struct SettingsRow {
         if let placeholder { field.placeholder = placeholder }
         field.textColor = .secondaryLabel
         let row = UIStackView(arrangedSubviews: [label, field]); row.spacing = 12
+        if let icon {
+            row.alignment = .center
+            let tile = SettingsIcon.image(icon.symbol, icon.color)
+            let image = UIImageView(image: tile)
+            NSLayoutConstraint.activate([
+                image.widthAnchor.constraint(equalToConstant: tile.size.width),
+                image.heightAnchor.constraint(equalToConstant: tile.size.height)
+            ])
+            row.insertArrangedSubview(image, at: 0)
+            label.numberOfLines = 0
+            label.setContentCompressionResistancePriority(.defaultHigh, for: .horizontal)
+            field.widthAnchor.constraint(greaterThanOrEqualToConstant: 44).isActive = true
+        }
         row.heightAnchor.constraint(greaterThanOrEqualToConstant: 28).isActive = true
         return .view(row)
     }
