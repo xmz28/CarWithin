@@ -864,6 +864,7 @@ class MainActivity : ComponentActivity() {
                             return@SaveableStateProvider
                         }
                         val scrollState = rememberScrollState()
+                        val overscrollEffect = rememberPreviewTrackingOverscrollEffect(previewHost)
                         Column(
                             Modifier.fillMaxSize()
                                 .onGloballyPositioned { coordinates ->
@@ -877,7 +878,7 @@ class MainActivity : ComponentActivity() {
                                         ),
                                     )
                                 }
-                                .verticalScroll(scrollState)
+                                .verticalScroll(scrollState, overscrollEffect)
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(if (visiblePage == Page.HOME) 12.dp else 18.dp),
                         ) {
@@ -2950,25 +2951,39 @@ class MainActivity : ComponentActivity() {
         val height = with(density) { bounds.height.toDp() }
         val radius = RoundedCornerShape(slot.radius)
         val viewport = slot.viewport
+        // Container the stretch effect is applied to; the tracked raw overscroll maps through the
+        // same damped displacement as the platform stretch so the overlay moves with the content.
+        val stretchContainer = viewport?.height ?: bounds.height
 
         var modifier = Modifier
             .zIndex(if (slot.active) 2f else -1f)
             .offset {
-                // Read ScrollState.value during placement so the overlay moves in the same layout
-                // frame as the scrolled home content instead of a frame late via state feedback.
+                // Read ScrollState.value and the tracked overscroll during placement so the overlay
+                // moves in the same layout frame as the stretched home content instead of a frame
+                // late via state feedback.
                 val scroll = homeScroll?.value ?: 0
-                val top = if (onScreen) (baseTop - scroll).roundToInt() else PREVIEW_OFFSCREEN_OFFSET
+                val stretch = if (homeScroll != null) {
+                    stretchDisplacement(host.homeOverscroll, stretchContainer)
+                } else {
+                    0f
+                }
+                val top = if (onScreen) (baseTop - scroll + stretch).roundToInt() else PREVIEW_OFFSCREEN_OFFSET
                 IntOffset(x, top)
             }
             .size(width, height)
         if (viewport != null) {
             modifier = modifier.drawWithContent {
                 val scroll = homeScroll?.value ?: 0
+                val stretch = if (homeScroll != null) {
+                    stretchDisplacement(host.homeOverscroll, stretchContainer)
+                } else {
+                    0f
+                }
                 clipRect(
                     left = viewport.left - bounds.left,
-                    top = viewport.top - baseTop + scroll,
+                    top = viewport.top - baseTop + scroll - stretch,
                     right = viewport.right - bounds.left,
-                    bottom = viewport.bottom - baseTop + scroll,
+                    bottom = viewport.bottom - baseTop + scroll - stretch,
                 ) {
                     this@drawWithContent.drawContent()
                 }
@@ -2985,7 +3000,13 @@ class MainActivity : ComponentActivity() {
             val guard = PreviewStallGuard()
             while (true) {
                 val scroll = homeScroll?.value ?: 0
-                val visible = viewport == null || bounds.translate(0f, -scroll.toFloat()).overlaps(viewport)
+                val stretch = if (homeScroll != null) {
+                    stretchDisplacement(host.homeOverscroll, stretchContainer)
+                } else {
+                    0f
+                }
+                val visible =
+                    viewport == null || bounds.translate(0f, -scroll.toFloat() + stretch).overlaps(viewport)
                 val sample = if (visible && service.state.value.pictureReady) service.previewProgress() else null
                 if (guard.sample(sample)) {
                     android.util.Log.i("CarWithinPreview", "接收持续但预览停滞，重建本机预览")
