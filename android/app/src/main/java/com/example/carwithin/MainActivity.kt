@@ -49,7 +49,10 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.systemBarsIgnoringVisibility
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.OverscrollEffect
 import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.overscroll
+import androidx.compose.foundation.rememberOverscrollEffect
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
@@ -767,8 +770,15 @@ class MainActivity : ComponentActivity() {
                 requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             }
         }
+        // Share one platform overscroll effect between the root container and the home scroll
+        // column. Attaching the effect's draw node to the root makes the Android 12+ stretch
+        // deform the whole UI — including the root-owned shared preview overlay — in the same
+        // RenderNode pass, so the preview stretches and settles in exact lockstep with the
+        // surrounding content instead of lagging behind as a translated overlay.
+        val overscrollEffect: OverscrollEffect? = rememberOverscrollEffect()
         Box(
             Modifier.fillMaxSize()
+                .overscroll(overscrollEffect)
                 .onGloballyPositioned { previewHost.updateRootOrigin(it.positionInRoot()) },
         ) {
         if (inFullscreen) {
@@ -877,7 +887,7 @@ class MainActivity : ComponentActivity() {
                                         ),
                                     )
                                 }
-                                .verticalScroll(scrollState)
+                                .verticalScroll(scrollState, overscrollEffect)
                                 .padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalArrangement = Arrangement.spacedBy(if (visiblePage == Page.HOME) 12.dp else 18.dp),
                         ) {
