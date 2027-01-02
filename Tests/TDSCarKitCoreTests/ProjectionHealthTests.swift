@@ -2,6 +2,28 @@ import XCTest
 @testable import TDSCarKitCore
 
 final class ProjectionHealthTests: XCTestCase {
+    func testMediaVolumeStepsAndPercentages() {
+        XCTAssertEqual(MediaVolumeChange.raise.target(from: 0.5), 0.5625)
+        XCTAssertEqual(MediaVolumeChange.lower.target(from: 0.5), 0.4375)
+        XCTAssertEqual(MediaVolumeChange.raise.target(from: 0.99), 1)
+        XCTAssertEqual(MediaVolumeChange.lower.target(from: 0.01), 0)
+        XCTAssertEqual(MediaVolumeChange.percentage(0).target(from: 0.75), 0)
+        XCTAssertEqual(MediaVolumeChange.percentage(65).target(from: 0.2), 0.65)
+        XCTAssertEqual(MediaVolumeChange.percentage(100).target(from: 0), 1)
+    }
+
+    func testAutoAnswerDelayDisablesOnBlankOrZeroAndRejectsInvalidInput() {
+        for input in ["", " ", "0"] {
+            XCTAssertEqual(ProjectionAudioGate.autoAnswerDelay(from: input), 0)
+        }
+        for seconds in 1...60 {
+            XCTAssertEqual(ProjectionAudioGate.autoAnswerDelay(from: String(seconds)), seconds)
+        }
+        for input in ["-1", "61", "5.5", "5秒", "+5", "999999999999999999999"] {
+            XCTAssertNil(ProjectionAudioGate.autoAnswerDelay(from: input))
+        }
+    }
+
     func testFullscreenOnceAcrossReconnectAndForeground() {
         var request = ProjectionFullscreenRequest()
         func take() -> Bool { request.takeIfReady(foreground: true, unobstructed: true) }

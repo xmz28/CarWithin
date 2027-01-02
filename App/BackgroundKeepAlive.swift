@@ -2,10 +2,16 @@ import AVFoundation
 #if canImport(CallKit) && !targetEnvironment(macCatalyst)
 import CallKit
 
-/// Observe only whether any call is in progress. No control or dialing actions.
+/// Observe call state without controlling or dialing calls.
 final class ProjectionCallMonitor: NSObject, CXCallObserverDelegate {
     private let observer = CXCallObserver()
     var hasCall: Bool { observer.calls.contains { !$0.hasEnded } }
+    var ringingCallID: UUID? {
+        let live = observer.calls.filter { !$0.hasEnded }
+        guard live.count == 1, let call = live.first,
+              !call.isOutgoing, !call.hasConnected, !call.isOnHold else { return nil }
+        return call.uuid
+    }
     var changed: ((Bool) -> Void)?
 
     override init() {
@@ -20,6 +26,7 @@ final class ProjectionCallMonitor: NSObject, CXCallObserverDelegate {
 #else
 final class ProjectionCallMonitor {
     var hasCall: Bool { false }
+    var ringingCallID: UUID? { nil }
     var changed: ((Bool) -> Void)?
 }
 #endif

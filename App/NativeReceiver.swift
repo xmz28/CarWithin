@@ -1050,6 +1050,44 @@ final class NativeReceiver {
         queue.async { [weak self] in self?.pressOnQueue(control) }
     }
 
+    private var pendingAutoAnswer: DispatchWorkItem?
+
+    func scheduleAutoAnswer(after seconds: Int, isStillRinging: @escaping () -> Bool) {
+        let deadline = DispatchTime.now() + .seconds(seconds)
+        let expires = Date().addingTimeInterval(TimeInterval(seconds + 2))
+        queue.async { [weak self] in
+            guard let self, let media = self.activeMedia, media.hasEventChannel else { return }
+            self.pendingAutoAnswer?.cancel()
+            let work = DispatchWorkItem { [weak self, weak media] in
+                guard let self else { return }
+                self.pendingAutoAnswer = nil
+                // A second hook press can put a connected call on hold. Never retry or
+                // replay a delayed press after suspension or a CarPlay reconnect.
+                guard let media, self.activeMedia === media, media.hasEventChannel,
+                      Date() < expires, isStillRinging() else {
+                    self.log("[CWAutoAnswer] 来电状态或投屏已变化，跳过接听")
+                    return
+                }
+                self.log("[CWAutoAnswer] 响铃满 \(seconds) 秒，尝试接听一次")
+                self.pressOnQueue(.hookSwitch)
+            }
+            self.pendingAutoAnswer = work
+            self.queue.asyncAfter(deadline: deadline, execute: work)
+            self.log("[CWAutoAnswer] 单路来电，等待 \(seconds) 秒")
+        }
+    }
+
+    func cancelAutoAnswer() {
+        queue.async { [weak self] in self?.cancelAutoAnswerOnQueue() }
+    }
+
+    private func cancelAutoAnswerOnQueue() {
+        guard let work = pendingAutoAnswer else { return }
+        work.cancel()
+        pendingAutoAnswer = nil
+        log("[CWAutoAnswer] 已取消等待")
+    }
+
     private func pressOnQueue(_ control: CarPlayControl) {
         guard let media = activeMedia else {
             log(CWL("CarPlay 尚未连接，无法发送「{1}」", [control.title]))
@@ -1156,6 +1194,7 @@ final class NativeReceiver {
         (try? AnnexB.units(in: accessUnit))?.contains { codec.isRandomAccess($0) } ?? false
     }
     private func stopOnQueue() {
+        cancelAutoAnswerOnQueue()
         dashboard?.stop()
         dashboard = nil
         stopBackgroundVideoMonitor()

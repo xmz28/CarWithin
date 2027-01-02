@@ -4,6 +4,13 @@ import AVFoundation
 import MediaPlayer
 import UIKit
 
+extension MediaVolumeChange {
+    static let siriEnabledKey = "siriMediaVolumeEnabled"
+    static var siriEnabled: Bool {
+        UserDefaults.standard.object(forKey: siriEnabledKey) as? Bool ?? true
+    }
+}
+
 @MainActor
 final class HandlebarBluetoothControl {
     enum Mapping: Int, CaseIterable {
@@ -59,6 +66,7 @@ final class HandlebarBluetoothControl {
     private var volumeView: MPVolumeView?
     private var anchor: Float?
     private var volumeWrite: VolumeWrite?
+    private var shortcutWrite: VolumeWrite?
     private let boundaryStep: Float = 0.125
     private var volumeObservation: NSKeyValueObservation?
     private var siriProbe: Timer?
@@ -132,6 +140,52 @@ final class HandlebarBluetoothControl {
         }
     }
 
+    enum VolumeError: LocalizedError {
+        case siriDisabled, browserAudio, unavailable
+
+        var errorDescription: String? {
+            switch self {
+            case .siriDisabled: CWL("请在 CarWithin 的「设置 → 声音与通话」中开启「Siri 控制音量」。")
+            case .browserAudio: CWL("正在使用 Wi-Fi 伴音，请在接收设备上调节音量。")
+            case .unavailable: CWL("系统未接受媒体音量调整。")
+            }
+        }
+    }
+
+    func adjustMediaVolume(_ change: MediaVolumeChange) throws {
+        let current = audio.outputVolume
+        let target = change.target(from: current)
+        if current == target {
+            volumeWrite = nil
+            if anchor != nil { anchor = target }
+            return
+        }
+        let write = VolumeWrite(from: current, target: target)
+        // A shortcut is a new listening level, not a physical handlebar gesture.
+        // Supersede any pending restore, including its delayed slider fallback.
+        volumeWrite = nil
+        if volumeObservation != nil { shortcutWrite = write }
+        guard tds_set_system_volume(target) else {
+            shortcutWrite = nil
+            onLog?("[CWVolume] 系统未接受媒体音量调整")
+            throw VolumeError.unavailable
+        }
+        if anchor != nil { anchor = target }
+        onLog?("[CWVolume] 请求媒体音量 \(volumePercent(current))% → \(volumePercent(target))%")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { [weak self] in
+            guard let self else { return }
+            if self.shortcutWrite?.id == write.id { self.shortcutWrite = nil }
+            self.onLog?("[CWVolume] 当前输出音量 \(self.volumePercent(self.audio.outputVolume))%")
+        }
+    }
+
+    private func consumeShortcutWrite(from old: Float, to new: Float) -> Bool {
+        guard shortcutWrite?.matches(from: old, to: new) == true else { return false }
+        shortcutWrite = nil
+        if anchor != nil { anchor = new }
+        return true
+    }
+
     /// Retain the already-enabled Bluetooth listener through Siri's temporary audio changes.
     func siriRequested() {
         guard volumeObservation != nil, hasCurrentRoute else { return }
@@ -183,6 +237,7 @@ final class HandlebarBluetoothControl {
         lastVolumeSample = current
         // On the transient route, don't rewrite Siri's volume or dispatch unrelated controls.
         if !hasCurrentRoute {
+            if consumeShortcutWrite(from: old, to: current) { return }
             onLog?("Siri 车把音量变化（\(source)）：\(volumePercent(old))% → \(volumePercent(current))%，临时路由")
             let control = actions.values[current > old ? .up : .down]
             if control == .home || control == .back, let control { onControl?(control) }
@@ -202,6 +257,7 @@ final class HandlebarBluetoothControl {
         endSiriProbe()
         routeID = nil
         observationID = UUID()
+        shortcutWrite = nil
         clearVolumeRestore()
         volumeObservation?.invalidate()
         volumeObservation = nil
@@ -228,6 +284,7 @@ final class HandlebarBluetoothControl {
     }
 
     private func volumeChanged(from old: Float, to new: Float) {
+        if consumeShortcutWrite(from: old, to: new) { return }
         if let write = volumeWrite, write.matches(from: old, to: new) {
             anchor = new
             volumeWrite = nil

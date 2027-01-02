@@ -1,5 +1,17 @@
 import Foundation
 
+enum MediaVolumeChange {
+    case raise, lower, percentage(Int)
+
+    func target(from current: Float) -> Float {
+        switch self {
+        case .raise: return min(1, current + 0.0625)
+        case .lower: return max(0, current - 0.0625)
+        case .percentage(let value): return Float(min(100, max(0, value))) / 100
+        }
+    }
+}
+
 /// The phone call and AVAudioSession notifications may arrive in either order.
 /// No call identity or audio content is retained.
 struct ProjectionAudioGate {
@@ -8,6 +20,15 @@ struct ProjectionAudioGate {
     var busy: Bool { callActive || interrupted }
 
     enum Event { case call(Bool), interruption(Bool) }
+
+    /// Empty or zero disables automatic answering. Invalid input keeps the previous setting.
+    static func autoAnswerDelay(from input: String) -> Int? {
+        let text = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        if text.isEmpty { return 0 }
+        guard text.utf8.allSatisfy({ (48...57).contains($0) }),
+              let delay = Int(text), (0...60).contains(delay) else { return nil }
+        return delay
+    }
 
     /// True only on the transition back to an available session.
     mutating func accept(_ event: Event) -> Bool {

@@ -22160,37 +22160,37 @@
         }
       }
     },
-    "声音": {
+    "声音与通话": {
       "extractionState": "manual",
       "localizations": {
         "en": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio"
+            "value": "Audio & Calls"
           }
         },
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "声音"
+            "value": "声音与通话"
           }
         },
         "it": {
           "stringUnit": {
             "state": "translated",
-            "value": "Audio"
+            "value": "Audio e chiamate"
           }
         },
         "zh-Hant": {
           "stringUnit": {
             "state": "translated",
-            "value": "聲音"
+            "value": "聲音與通話"
           }
         },
         "ja": {
           "stringUnit": {
             "state": "translated",
-            "value": "サウンド"
+            "value": "サウンドと通話"
           }
         }
       }
@@ -49858,6 +49858,41 @@
           "stringUnit": {
             "state": "translated",
             "value": "バッテリーとBMS"
+          }
+        }
+      }
+    },
+    "通话（iOS）": {
+      "extractionState": "manual",
+      "localizations": {
+        "en": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Calls (iOS)"
+          }
+        },
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通话（iOS）"
+          }
+        },
+        "it": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Chiamate (iOS)"
+          }
+        },
+        "zh-Hant": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通話（iOS）"
+          }
+        },
+        "ja": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "通話（iOS）"
           }
         }
       }

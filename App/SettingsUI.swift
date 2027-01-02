@@ -191,7 +191,7 @@ struct SettingsRow {
     }
 
     /// "Title ............ [text field]" as a full-width row.
-    static func field(_ title: String, _ field: UITextField, placeholder: String? = nil) -> Self {
+    static func field(_ title: String, _ field: UITextField, placeholder: String? = nil, icon: (String, UIColor)? = nil) -> Self {
         let label = UILabel(); label.text = title
         label.setContentHuggingPriority(.required, for: .horizontal)
         label.setContentCompressionResistancePriority(.required, for: .horizontal)
@@ -204,6 +204,12 @@ struct SettingsRow {
         if let placeholder { field.placeholder = placeholder }
         field.textColor = .secondaryLabel
         let row = UIStackView(arrangedSubviews: [label, field]); row.spacing = 12
+        if let icon {
+            let imageView = UIImageView(image: SettingsIcon.image(icon.0, icon.1))
+            row.insertArrangedSubview(imageView, at: 0)
+            row.setCustomSpacing(16, after: imageView)
+            row.alignment = .center
+        }
         row.heightAnchor.constraint(greaterThanOrEqualToConstant: 28).isActive = true
         return .view(row)
     }
@@ -307,6 +313,17 @@ final class SettingsPageController: UITableViewController {
     override func tableView(_ tableView: UITableView, numberOfRowsInSection section: Int) -> Int { sections[section].rows.count }
     override func tableView(_ tableView: UITableView, titleForHeaderInSection section: Int) -> String? { sections[section].header }
     override func tableView(_ tableView: UITableView, titleForFooterInSection section: Int) -> String? { sections[section].footer }
+
+    override func tableView(_ tableView: UITableView, viewForHeaderInSection section: Int) -> UIView? {
+        guard let title = sections[section].header, title.contains("iOS") else { return nil }
+        // Inset grouped headers uppercase their text by default.
+        let header = UITableViewHeaderFooterView(reuseIdentifier: nil)
+        var content = UIListContentConfiguration.groupedHeader()
+        content.text = title
+        content.textProperties.transform = .none
+        header.contentConfiguration = content
+        return header
+    }
 
     override func tableView(_ tableView: UITableView, cellForRowAt indexPath: IndexPath) -> UITableViewCell {
         if let cell = cells[indexPath] { return cell }

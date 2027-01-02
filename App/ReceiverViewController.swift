@@ -493,6 +493,12 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
     private lazy var pictureInPicture = CarPlayPictureInPicture(surface: videoSurface)
     private let keepAlive = BackgroundKeepAlive()
     private let calls = ProjectionCallMonitor()
+    private let autoAnswerDelayKey = "localCarPlayAutoAnswerDelaySeconds"
+    private let autoAnswerDelayField = UITextField()
+    private var autoAnswerDelay: Int {
+        let seconds = UserDefaults.standard.integer(forKey: autoAnswerDelayKey)
+        return (1...60).contains(seconds) ? seconds : 0
+    }
     private var audioGate = ProjectionAudioGate()
     private var pendingAudioRestart: (() -> Void)?
     private var audioBusy: Bool { audioGate.busy || calls.hasCall }
@@ -1613,7 +1619,19 @@ final class ReceiverViewController: UIViewController, CLLocationManagerDelegate 
         keepAlive.onLog = { [weak self] in self?.log($0) }
         keepAlive.audioBusy = { [weak self] in self?.audioBusy ?? true }
         calls.changed = { [weak self] active in
-            guard let self, self.audioGate.callActive != active else { return }
+            guard let self else { return }
+            if let id = self.calls.ringingCallID {
+                let delay = self.autoAnswerDelay
+                if !self.audioGate.callActive, self.running, self.modeControl.selectedSegmentIndex == 1,
+                   !self.projectionStyle.standalone, delay > 0 {
+                    self.receiver.scheduleAutoAnswer(after: delay) { [weak calls = self.calls] in
+                        calls?.ringingCallID == id
+                    }
+                }
+            } else {
+                self.receiver.cancelAutoAnswer()
+            }
+            guard self.audioGate.callActive != active else { return }
             self.audioEvent(.call(active), label: active ? "系统通话开始" : "系统通话结束")
         }
         NotificationCenter.default.addObserver(self, selector: #selector(audioInterrupted(_:)),
@@ -4244,7 +4262,10 @@ extension ReceiverViewController {
         }
         nameField.addTarget(self, action: #selector(receiverNameChanged), for: .editingDidEnd)
         channelField.keyboardType = .numberPad
-        [nameField, ipField, ssidField, passwordField, channelField, carLifeAddressField, carLinkHeadUnitAddressField, tailingAddressField, tailingSevenAddressField, zxmotoAddressField, zxmotoPortField, ninebotAddressField, ninebot43AddressField, zeehoAddressField, zeehoSEPlusAddressField, qjZeehoAddressField, cfmotoAddressField, motorcycleAddressField, eryaVideoPortField, eryaControlPortField, eylinkAddressField, videoOutputPortField, secureVideoOutputPortField, httpsDomainField, httpsTokenField].forEach {
+        autoAnswerDelayField.keyboardType = .numberPad
+        autoAnswerDelayField.text = autoAnswerDelay == 0 ? nil : String(autoAnswerDelay)
+        autoAnswerDelayField.addTarget(self, action: #selector(saveAutoAnswerDelay), for: .editingDidEnd)
+        [nameField, ipField, ssidField, passwordField, channelField, carLifeAddressField, carLinkHeadUnitAddressField, tailingAddressField, tailingSevenAddressField, zxmotoAddressField, zxmotoPortField, ninebotAddressField, ninebot43AddressField, zeehoAddressField, zeehoSEPlusAddressField, qjZeehoAddressField, cfmotoAddressField, motorcycleAddressField, eryaVideoPortField, eryaControlPortField, eylinkAddressField, videoOutputPortField, secureVideoOutputPortField, httpsDomainField, httpsTokenField, autoAnswerDelayField].forEach {
             $0.returnKeyType = .done
             $0.addTarget($0, action: #selector(UIResponder.resignFirstResponder), for: .editingDidEndOnExit)
             if $0.inputAccessoryView == nil {
@@ -4924,7 +4945,7 @@ extension ReceiverViewController {
             }
             if !projectionStyle.standalone {
                 presentation += [
-                    .page(CWL("声音"), icon: ("speaker.wave.2.fill", .systemOrange), detail: { [unowned self] in
+                    .page(CWL("声音与通话"), icon: ("speaker.wave.2.fill", .systemOrange), detail: { [unowned self] in
                         switch self.soundOutput {
                         case .carWithin: return CWL("接收设备播放")
                         case .phone: return CWL("iPhone 输出")
@@ -5219,17 +5240,50 @@ extension ReceiverViewController {
         }
     }
 
-    // MARK: 声音 / 车辆
+    // MARK: 声音与通话 / 车辆
+
+    @objc private func saveAutoAnswerDelay() {
+        let previous = autoAnswerDelay
+        guard let seconds = ProjectionAudioGate.autoAnswerDelay(from: autoAnswerDelayField.text ?? "") else {
+            autoAnswerDelayField.text = previous == 0 ? nil : String(previous)
+            alert(CWL("来电自动接听"), CWL("请输入 0 到 60 之间的整数。已保留原设置。"))
+            return
+        }
+        autoAnswerDelayField.text = seconds == 0 ? nil : String(seconds)
+        guard seconds != previous else { return }
+        UserDefaults.standard.set(seconds, forKey: autoAnswerDelayKey)
+        receiver.cancelAutoAnswer()
+    }
 
     fileprivate func soundPage() -> SettingsPageController {
-        page(CWL("声音")) { [unowned self] in
+        page(CWL("声音与通话")) { [unowned self] in
+            var controlSections: [SettingsSection] = []
+            #if os(iOS) && !targetEnvironment(macCatalyst)
+            let siriVolume = savedSwitch(MediaVolumeChange.siriEnabledKey, defaultValue: true) { _ in }
+            let phrases = CWL("""
+                嘿 Siri，CarPlay 声音大一点
+                嘿 Siri，CarPlay 声音小一点
+                嘿 Siri，CarPlay 静音
+                嘿 Siri，CarPlay 声音「音量值」（可说 0～100 的整数）
+                """)
+            controlSections.append(SettingsSection(CWL("Siri 控制（iOS）"), footer: phrases, [
+                .control(CWL("Siri 控制音量"), icon: ("waveform", .systemIndigo), siriVolume)
+            ]))
+            #endif
+            if modeControl.selectedSegmentIndex == 1, !projectionStyle.standalone,
+               UIDevice.current.userInterfaceIdiom == .phone {
+                let footer = CWL("仅在本机 CarPlay 投屏期间生效。包括陌生号码，提前接听或拒接会取消倒计时。\n0 表示关闭自动接听，输入 1～60 则延迟相应秒数后自动接听。收起键盘后生效。")
+                controlSections.append(SettingsSection(CWL("通话（iOS）"), footer: footer, [
+                    .field(CWL("来电自动接听"), autoAnswerDelayField, placeholder: CWL("输入正整数(0-60)"), icon: ("phone.fill", .systemGreen))
+                ]))
+            }
             guard outputMode == .browser else {
                 let phone = SoundOutput.phone
-                return [SettingsSection(footer: phone.explanation + " 停止 CarPlay 后普通音乐仍无声时，先在这里或控制中心选中耳机，并检查媒体音量。", [
-                    .info(CWL("声音输出"), CWL("由 iPhone 输出")),
+                return [SettingsSection(CWL("声音输出"), footer: phone.explanation + " 停止 CarPlay 后普通音乐仍无声时，先在这里或控制中心选中耳机，并检查媒体音量。", [
+                    .info(CWL("当前输出"), CWL("由 iPhone 输出")),
                     .info("当前声音路由", audioRouteDescription),
                     .control("选择耳机或扬声器", icon: ("headphones", .systemOrange), audioRoutePicker)
-                ])]
+                ])] + controlSections
             }
             let choices = SoundOutput.allCases.filter { output in
                 switch output {
@@ -5255,7 +5309,7 @@ extension ReceiverViewController {
             let footer = videoOutputSwitch.isOn
                 ? CWL("更改在下次启动 CarPlay 时生效。使用 Wi-Fi 伴音时，通话和 Siri 留在 iPhone。")
                 : CWL("打开局域网接收页后可使用 Wi-Fi 伴音。更改在下次启动 CarPlay 时生效。")
-            return [SettingsSection(footer: footer, rows)]
+            return [SettingsSection(CWL("声音输出"), footer: footer, rows)] + controlSections
         }
     }
 
@@ -5343,6 +5397,13 @@ extension ReceiverViewController {
         case .siriHome: .siriHome
         case .custom: customHandlebarActions()
         }
+    }
+
+    func adjustMediaVolume(_ change: MediaVolumeChange) throws {
+        if running, soundOutput == .browser {
+            throw HandlebarBluetoothControl.VolumeError.browserAudio
+        }
+        try handlebarBluetooth.adjustMediaVolume(change)
     }
 
     private func refreshHandlebarBluetooth() {
